@@ -477,7 +477,7 @@ export default function App() {
                 </span>
               </div>
               <div className="mt-0.5 text-[11px] font-medium text-indigo-200/85">
-                Av [Magnus Werley]
+              ∑ Magnus Werley
               </div>
             </div>
           </button>
