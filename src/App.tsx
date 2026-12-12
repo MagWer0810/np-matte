@@ -412,7 +412,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
       <header className="bg-gradient-to-r from-indigo-700 via-indigo-600 to-blue-600 text-white shadow-md no-print">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:flex-nowrap">
           <button
             type="button"
             onClick={() => {
@@ -427,14 +427,14 @@ export default function App() {
               }
               setActiveTab('home');
             }}
-            className="flex items-center gap-3 text-left transition hover:opacity-90"
+            className="flex min-w-0 items-center gap-3 text-left transition hover:opacity-90"
             title="Gå till startsidan"
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white font-bold text-indigo-700 shadow-sm">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white font-bold text-indigo-700 shadow-sm">
               Ma
             </div>
-            <div>
-              <h1 className="text-base font-bold text-white sm:text-lg">
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-bold text-white">
                 {activeSet
                   ? activeSet.title || 'Uppgiftspaket · Gy25'
                   : dedicatedExamCode
@@ -443,14 +443,14 @@ export default function App() {
                       ? 'Matematik – Gy25'
                       : currentCourseDef.id}
               </h1>
-              <div className="flex items-center gap-2 text-xs text-indigo-100">
+              <div className="flex items-center gap-2 whitespace-nowrap text-xs text-indigo-100">
                 <span>
                   {activeSet
                     ? 'Utvalt uppgiftspaket från lärare'
                     : dedicatedExamCode
                       ? `Provkod ${dedicatedExamCode} · ${currentCourseDef.id}`
                       : activeTab === 'home'
-                        ? 'Tränings- & provplattform för gymnasiet'
+                        ? 'Gymnasiet · Gy25'
                         : currentCourseDef.hasNationalExam
                           ? 'Nationella provet · Gy25'
                           : 'Gymnasiekurs · Gy25'}
@@ -479,7 +479,7 @@ export default function App() {
             </div>
           </button>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
             {!isLockedStudentMode && (
               <nav className="flex flex-wrap rounded-xl bg-indigo-900/40 p-1">
                 <button
