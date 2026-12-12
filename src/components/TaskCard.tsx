@@ -1219,10 +1219,10 @@ function unwrapBalancedParens(raw: string): string {
 
 function normalizeMathCore(raw: string): string {
   let s = normalizeArrowsAndSymbols(raw).toLowerCase();
+  s = s.replace(/(\d),(\d)/g, '$1.$2');
   s = unwrapBalancedParens(s.replace(/[.!;:,]+$/g, '').trim());
   s = stripAnswerLabel(s);
   s = unwrapBalancedParens(s.replace(/[.!;:,]+$/g, '').trim());
-  s = s.replace(/(\d),(\d)/g, '$1.$2');
 
   s = s
     .replace(
