@@ -1225,12 +1225,47 @@ function unwrapBalancedParens(raw: string): string {
   }
   return cur;
 }
+function splitAndCleanSubAnswers(raw: string): string {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '(') depth++;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    else if (
+      depth === 0 &&
+      i > 0 &&
+      /[a-h]/.test(ch) &&
+      raw[i + 1] === ')' &&
+      /[\s.;,]/.test(raw[i - 1]) &&
+      (i + 2 >= raw.length || /[\s(]/.test(raw[i + 2]))
+    ) {
+      parts.push(raw.slice(start, i));
+      start = i;
+    }
+  }
+  parts.push(raw.slice(start));
+
+  return parts
+    .map((part) => {
+      let p = part.replace(/^[.;,\s]+|[.;,\s]+$/g, '').trim();
+      p = unwrapBalancedParens(p);
+      p = stripAnswerLabel(p);
+      p = p.replace(/^[.;,\s]+|[.;,\s]+$/g, '').trim();
+      p = unwrapBalancedParens(p);
+      p = p.replace(/^[.;,\s]+|[.;,\s]+$/g, '').trim();
+      return p;
+    })
+    .filter(Boolean)
+    .join('; ');
+}
+
 function normalizeMathCore(raw: string): string {
   let s = normalizeArrowsAndSymbols(raw).toLowerCase();
   s = s.replace(/(\d),(\d)/g, '$1.$2');
-  s = unwrapBalancedParens(s.replace(/[.!;:,]+$/g, '').trim());
-  s = stripAnswerLabel(s);
-  s = unwrapBalancedParens(s.replace(/[.!;:,]+$/g, '').trim());
+  s = splitAndCleanSubAnswers(s);
 
   s = s
     .replace(
@@ -1262,7 +1297,6 @@ function normalizeMathCore(raw: string): string {
 
   return s;
 }
-
 const MULTI_CHAR_UNIT_RE =
   /(?:kvadratmillimeter|kvadratcentimeter|kvadratdecimeter|kvadratmeter|kvadratkilometer|kubikmillimeter|kubikcentimeter|kubikdecimeter|kubikmeter|kubikkilometer|mm\^2|cm\^2|dm\^2|m\^2|km\^2|mm2|cm2|dm2|m2|km2|kvm|mm\^3|cm\^3|dm\^3|m\^3|km\^3|mm3|cm3|dm3|m3|km3|kbm|millimeter|centimeter|decimeter|kilometer|meter|mm|cm|dm|km|mil|hektar|ha|ar|milligram|hektogram|kilogram|gram|mg|hg|kg|ton|milliliter|centiliter|deciliter|liter|ml|cl|dl|l|sekunder|sek|minuter|min|timmar|timme|tim|dygn|år|kronor|kr|öre|stycken|st|m\/sek|m\/s|km\/h|km\/tim|l\/min|l\/sek|l\/s|l\/tim|l\/h|ml\/min|ml\/sek|ml\/s|g\/cm\^3|g\/cm3|kg\/m\^3|kg\/m3|kr\/st|kr\/kg|kr\/hg|kr\/g|kr\/m|kr\/l|kr\/tim|kr\/h|kr\/min|kr\/mån|kr\/år|°c\/minut|°c\/min|c\/minut|c\/min|°c\/sekund|°c\/sek|c\/sekund|c\/sek|°c\/s|c\/s|°c\/timme|°c\/tim|c\/timme|c\/tim|°c\/h|c\/h|°f\/min|f\/min|°f\/sek|f\/sek|°f\/s|f\/s|°f\/tim|f\/tim|°f\/h|f\/h|grader\/minut|grader\/min|grader\/sekund|grader\/sek|grader\/s|grader\/timme|grader\/tim|grader\/h|°\/minut|°\/min|°\/sekund|°\/sek|°\/s|°\/timme|°\/tim|°\/h|grader\s+celsius|grader\s+fahrenheit|°c|°f|a\.e\.?|ae|areaenheter|v\.e\.?|ve|volymenheter|l\.e\.?|le|längdenheter|grader|grad|°|radianer|rad|%|procentenheter|procent|promille)$/;
 
