@@ -1100,7 +1100,7 @@ function normalizeArrowsAndSymbols(raw: string): string {
 
     s = s.replace(/\\cdot|\\times|[×⋅∙]/g, '·');
     s = s.replace(
-      /([0-9π])\s+(?!(?:och|samt|eller|alt|dvs)\b)([a-zA-Z])/gi,
+      /([0-9π])\s+(?!(?:och|samt|eller|alt|dvs)\b|[a-hA-H]\s*[.):])([a-zA-Z])/gi,
       '$1$2'
     );
   
