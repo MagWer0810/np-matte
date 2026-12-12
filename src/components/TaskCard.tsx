@@ -987,6 +987,15 @@ export function buildProofChecklist(task: MathTask): string[] {
 
 function normalizeArrowsAndSymbols(raw: string): string {
   let s = raw.trim();
+  s = s
+    .replace(/а/g, 'a').replace(/А/g, 'A')
+    .replace(/с/g, 'c').replace(/С/g, 'C')
+    .replace(/е/g, 'e').replace(/Е/g, 'E')
+    .replace(/і/g, 'i').replace(/І/g, 'I')
+    .replace(/о/g, 'o').replace(/О/g, 'O')
+    .replace(/р/g, 'p').replace(/Р/g, 'P')
+    .replace(/х/g, 'x').replace(/Х/g, 'X')
+    .replace(/у/g, 'y').replace(/У/g, 'Y');
 
   s = s.replace(/\$/g, '');
   s = s.replace(/\{\s*,\s*\}/g, ',');
