@@ -997,9 +997,13 @@ function normalizeArrowsAndSymbols(raw: string): string {
     .replace(/х/g, 'x').replace(/Х/g, 'X')
     .replace(/у/g, 'y').replace(/У/g, 'Y');
 
-  s = s.replace(/\$/g, '');
-  s = s.replace(/\{\s*,\s*\}/g, ',');
-  s = s.replace(/\u02C6/g, '^');
+    s = s.replace(/\$/g, '');
+    s = s
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/(^|[\s,;|/·•–-])\*([a-hA-H0-9]+\s*[.):])\*/g, '$1$2')
+      .replace(/\\\\/g, ' ');
+    s = s.replace(/\{\s*,\s*\}/g, ',');
+    s = s.replace(/\u02C6/g, '^');
 
   s = s
     .replace(/\\displaystyle|\\textstyle|\\scriptstyle/g, '')
@@ -1252,6 +1256,7 @@ function splitAndCleanSubAnswers(raw: string): string {
     .map((part) => {
       let p = part.replace(/^[.;,\s]+|[.;,\s]+$/g, '').trim();
       p = unwrapBalancedParens(p);
+      p = p.replace(/^(?:\*+)?[a-h](?:\*+)?\s*[.):]\s*/i, '');
       p = stripAnswerLabel(p);
       p = p.replace(/^[.;,\s]+|[.;,\s]+$/g, '').trim();
       p = unwrapBalancedParens(p);
