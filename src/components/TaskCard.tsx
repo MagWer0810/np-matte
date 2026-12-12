@@ -997,6 +997,7 @@ function normalizeArrowsAndSymbols(raw: string): string {
     .replace(/х/g, 'x').replace(/Х/g, 'X')
     .replace(/у/g, 'y').replace(/У/g, 'Y');
 
+    s = s.replace(/\\%/g, '%');
     s = s.replace(/\$/g, '');
     s = s
       .replace(/\*\*([^*]+)\*\*/g, '$1')
@@ -1011,7 +1012,7 @@ function normalizeArrowsAndSymbols(raw: string): string {
     .replace(/\\text\{([^}]*)\}/g, '$1')
     .replace(/\\mathrm\{([^}]*)\}/g, '$1')
     .replace(/\\mbox\{([^}]*)\}/g, '$1')
-    .replace(/\\,|\\;|\\:|\\!|\\quad|\\qquad/g, ' ');
+    .replace(/\\,|\\;|\\:|\\!|\\quad|\\qquad|\\ |~/g, ' ');
 
   let prev = '';
   while (prev !== s) {
