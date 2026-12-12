@@ -1196,9 +1196,32 @@ function stripAnswerLabel(raw: string): string {
     .trim();
 }
 
+function unwrapBalancedParens(raw: string): string {
+  let cur = raw.trim();
+  while (cur.startsWith('(') && cur.endsWith(')')) {
+    let depth = 0;
+    let wrapsAll = true;
+    let hasTopLevelComma = false;
+    for (let i = 0; i < cur.length; i++) {
+      if (cur[i] === '(') depth++;
+      else if (cur[i] === ')') depth--;
+      else if (cur[i] === ',' && depth === 1) hasTopLevelComma = true;
+      if (depth === 0 && i < cur.length - 1) {
+        wrapsAll = false;
+        break;
+      }
+    }
+    if (!wrapsAll || depth !== 0 || hasTopLevelComma) break;
+    cur = cur.slice(1, -1).trim();
+  }
+  return cur;
+}
+
 function normalizeMathCore(raw: string): string {
   let s = normalizeArrowsAndSymbols(raw).toLowerCase();
+  s = unwrapBalancedParens(s.replace(/[.!;:,]+$/g, '').trim());
   s = stripAnswerLabel(s);
+  s = unwrapBalancedParens(s.replace(/[.!;:,]+$/g, '').trim());
   s = s.replace(/(\d),(\d)/g, '$1.$2');
 
   s = s
