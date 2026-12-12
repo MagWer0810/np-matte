@@ -1160,7 +1160,7 @@ function extractLabeledSubParts(
 ): Array<{ label: string; value: string }> | null {
   const norm = normalizeArrowsAndSymbols(raw);
   const markerRe =
-    /(?:^|[\s,;|/·•–-])([a-fA-F]|\d+)\s*[.):](?![0-9])\s*/g;
+    /(?:^|[\s;|/·•–-]|,(?=[a-fA-F]\s*[.):]))([a-fA-F]|\d+)\s*[.):](?![0-9])\s*/g;v
 
   const matches: Array<{
     label: string;
