@@ -10,6 +10,7 @@ import {
   HelpCircle,
   Home,
   Lock,
+  User,
 } from 'lucide-react';
 import {
   COURSE_CATALOG,
