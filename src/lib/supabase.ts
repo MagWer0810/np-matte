@@ -1,0 +1,885 @@
+import {
+  COURSE_CATALOG,
+  DEFAULT_COURSE,
+  type CourseName,
+  type MathTask,
+} from '../types';
+
+export const SUPABASE_URL = 'https://tjlragzuunkmfrrjcods.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_IXMFK0OjtHSvpIuP1a1CZA_CgwKzsNK';
+
+const TASKS_ENDPOINT = `${SUPABASE_URL}/rest/v1/tasks`;
+const EXAM_SETS_ENDPOINT = `${SUPABASE_URL}/rest/v1/exam_sets`;
+const VISITS_ENDPOINT = `${SUPABASE_URL}/rest/v1/site_visits`;
+const INCREMENT_VISIT_RPC = `${SUPABASE_URL}/rest/v1/rpc/increment_visit`;
+const REPORTS_ENDPOINT = `${SUPABASE_URL}/rest/v1/task_reports`;
+const DELETE_REPORT_RPC = `${SUPABASE_URL}/rest/v1/rpc/delete_task_report`;
+const STUDENT_PROGRESS_GET_RPC = `${SUPABASE_URL}/rest/v1/rpc/get_student_progress`;
+const STUDENT_PROGRESS_UPSERT_RPC = `${SUPABASE_URL}/rest/v1/rpc/upsert_student_progress`;
+const PIN_PROBE_ID = '__pin_verify__';
+const VISIT_SESSION_KEY = 'math_app_visit_counted';
+const PAGE_SIZE = 1000;
+const EXAM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+interface SupabaseTaskRow {
+  id: string;
+  course?: CourseName;
+  data: MathTask;
+  created_at?: string;
+}
+
+export type ExamCalculatorMode = 'auto' | 'allowed' | 'forbidden';
+
+export interface PublishedExamSet {
+  code: string;
+  title: string;
+  course: CourseName;
+  shortIds: string[];
+  durationMinutes: number;
+  calculatorMode: ExamCalculatorMode;
+  lockAnswers: boolean;
+  createdAt?: string;
+}
+
+interface SupabaseExamSetRow {
+  code: string;
+  title?: string;
+  course?: string;
+  short_ids?: string[] | string;
+  duration_minutes?: number;
+  calculator_mode?: string;
+  lock_answers?: boolean;
+  created_at?: string;
+}
+
+export interface CourseVisitStat {
+  course: string;
+  totalVisits: number;
+  todayVisits: number;
+}
+
+export interface SiteVisitStats {
+  totalVisits: number;
+  todayVisits: number;
+  byCourse: CourseVisitStat[];
+  unattributedVisits: number;
+}
+
+export interface TaskReport {
+  id: string;
+  task_id: string;
+  short_id: string;
+  course: string;
+  topic: string;
+  reason: string;
+  comment: string;
+  created_at: string;
+}
+
+export interface RemoteStudentSyncPayload {
+  tasks: Record<string, 'done' | 'review'>;
+  dailyLog?: {
+    goal: number;
+    countsByDate: Record<string, number>;
+  };
+  examHistory?: unknown[];
+}
+
+function mapRowToTask(row: SupabaseTaskRow): MathTask {
+  const resolvedCourse = (row.course || row.data?.course || DEFAULT_COURSE) as CourseName;
+  return {
+    ...row.data,
+    id: row.id,
+    course: resolvedCourse,
+    source: 'supabase',
+    createdAt: row.created_at,
+  };
+}
+
+function generateExamCode(length = 6): string {
+  const bytes = new Uint8Array(length);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let code = '';
+  for (let i = 0; i < length; i++) {
+    code += EXAM_CODE_ALPHABET[bytes[i] % EXAM_CODE_ALPHABET.length];
+  }
+  return code;
+}
+
+function mapRowToExamSet(row: SupabaseExamSetRow): PublishedExamSet {
+  let parsedIds: string[] = [];
+  if (Array.isArray(row.short_ids)) {
+    parsedIds = row.short_ids.filter((x): x is string => typeof x === 'string');
+  } else if (typeof row.short_ids === 'string') {
+    try {
+      const json = JSON.parse(row.short_ids);
+      if (Array.isArray(json)) {
+        parsedIds = json.filter((x): x is string => typeof x === 'string');
+      }
+    } catch {
+      parsedIds = [];
+    }
+  }
+
+  const rawCalc = row.calculator_mode;
+  const calculatorMode: ExamCalculatorMode =
+    rawCalc === 'allowed' || rawCalc === 'forbidden' ? rawCalc : 'auto';
+
+  return {
+    code: String(row.code || '').toUpperCase(),
+    title: row.title || '',
+    course: (row.course || DEFAULT_COURSE) as CourseName,
+    shortIds: parsedIds,
+    durationMinutes: Math.max(5, Number(row.duration_minutes) || 90),
+    calculatorMode,
+    lockAnswers: row.lock_answers !== false,
+    createdAt: row.created_at,
+  };
+}
+
+export async function verifyTeacherPin(teacherPin: string): Promise<void> {
+  const pin = teacherPin.trim();
+  if (!pin) {
+    throw new Error('Ange din lärarkod.');
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(TASKS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal,resolution=merge-duplicates',
+        'x-teacher-pin': pin,
+      },
+      body: JSON.stringify([{ id: PIN_PROBE_ID, course: DEFAULT_COURSE, data: {} }]),
+    });
+  } catch {
+    throw new Error('Kunde inte ansluta till Supabase för att kontrollera koden.');
+  }
+
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        'Fel lärarkod – kontrollera att koden matchar den du angav i Supabase.'
+      );
+    }
+    const errText = await res.text();
+    if (errText.includes('row-level security')) {
+      throw new Error(
+        'Fel lärarkod – kontrollera att koden matchar den du angav i Supabase.'
+      );
+    }
+    throw new Error(`Kunde inte verifiera lärarkod (${res.status}): ${errText}`);
+  }
+
+  await fetch(`${TASKS_ENDPOINT}?id=eq.${encodeURIComponent(PIN_PROBE_ID)}`, {
+    method: 'DELETE',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'x-teacher-pin': pin,
+    },
+  }).catch(() => {
+    // Ignorera eventuellt nätverksfel vid städning av testrad
+  });
+}
+
+export async function fetchSharedTasks(): Promise<MathTask[]> {
+  const allRows: SupabaseTaskRow[] = [];
+  let offset = 0;
+
+  while (true) {
+    const res = await fetch(
+      `${TASKS_ENDPOINT}?select=id,course,data,created_at&order=created_at.desc`,
+      {
+        method: 'GET',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Range: `${offset}-${offset + PAGE_SIZE - 1}`,
+        },
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Kunde inte hämta uppgifter från databasen (${res.status}): ${errText}`);
+    }
+
+    const batch: SupabaseTaskRow[] = await res.json();
+    allRows.push(...batch);
+
+    if (batch.length < PAGE_SIZE) {
+      break;
+    }
+    offset += PAGE_SIZE;
+  }
+
+  return allRows
+    .filter((row) => row.id !== PIN_PROBE_ID)
+    .map(mapRowToTask);
+}
+
+export async function insertSharedTasks(
+  tasks: MathTask[],
+  teacherPin: string
+): Promise<MathTask[]> {
+  if (!teacherPin.trim()) {
+    throw new Error('Ange din lärarkod först för att spara uppgifter i databasen.');
+  }
+
+  const payload = tasks.map((task) => {
+    const resolvedCourse = task.course || DEFAULT_COURSE;
+    return {
+      id: task.id,
+      course: resolvedCourse,
+      data: {
+        ...task,
+        course: resolvedCourse,
+        source: 'supabase',
+      },
+    };
+  });
+
+  const res = await fetch(TASKS_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation,resolution=merge-duplicates',
+      'x-teacher-pin': teacherPin.trim(),
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        'Fel lärarkod – kontrollera att koden matchar den du angav i Supabase.'
+      );
+    }
+    const errText = await res.text();
+    if (errText.includes('row-level security')) {
+      throw new Error(
+        'Fel lärarkod – kontrollera att koden matchar den du angav i Supabase.'
+      );
+    }
+    throw new Error(`Kunde inte spara i databasen (${res.status}): ${errText}`);
+  }
+
+  const rows: SupabaseTaskRow[] = await res.json();
+  return rows
+    .filter((row) => row.id !== PIN_PROBE_ID)
+    .map(mapRowToTask);
+}
+
+export async function deleteSharedTask(
+  id: string,
+  teacherPin: string
+): Promise<void> {
+  if (!teacherPin.trim()) {
+    throw new Error('Ange din lärarkod först för att ta bort uppgifter.');
+  }
+
+  const res = await fetch(
+    `${TASKS_ENDPOINT}?id=eq.${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Prefer: 'return=representation',
+        'x-teacher-pin': teacherPin.trim(),
+      },
+    }
+  );
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Kunde inte ta bort uppgift (${res.status}): ${errText}`);
+  }
+
+  const deletedRows: SupabaseTaskRow[] = await res.json();
+  if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+    throw new Error(
+      'Fel lärarkod – uppgiften togs inte bort. Kontrollera din lärarkod.'
+    );
+  }
+}
+
+export async function publishExamSet(
+  payload: {
+    title: string;
+    course: CourseName;
+    shortIds: string[];
+    durationMinutes: number;
+    calculatorMode: ExamCalculatorMode;
+    lockAnswers: boolean;
+  },
+  teacherPin: string
+): Promise<PublishedExamSet> {
+  if (!teacherPin.trim()) {
+    throw new Error('Lås upp lärarläget först för att publicera en provkod.');
+  }
+  if (payload.shortIds.length === 0) {
+    throw new Error('Lägg till minst en uppgift i provhäftet först.');
+  }
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const code = generateExamCode(6);
+    const res = await fetch(EXAM_SETS_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+        'x-teacher-pin': teacherPin.trim(),
+      },
+      body: JSON.stringify([
+        {
+          code,
+          title: payload.title.trim(),
+          course: payload.course,
+          short_ids: payload.shortIds,
+          duration_minutes: Math.max(5, Math.min(300, payload.durationMinutes)),
+          calculator_mode: payload.calculatorMode,
+          lock_answers: payload.lockAnswers,
+        },
+      ]),
+    });
+
+    if (res.status === 409) {
+      continue;
+    }
+
+    if (!res.ok) {
+      const errText = await res.text();
+      if (res.status === 404 || errText.includes('exam_sets')) {
+        throw new Error(
+          'Tabellen exam_sets saknas i Supabase ännu. Kör SQL-skriptet för exam_sets i Supabase SQL Editor först.'
+        );
+      }
+      if (
+        res.status === 401 ||
+        res.status === 403 ||
+        errText.includes('row-level security')
+      ) {
+        throw new Error(
+          'Fel lärarkod eller saknad policy på tabellen exam_sets i Supabase.'
+        );
+      }
+      throw new Error(`Kunde inte publicera provkod (${res.status}): ${errText}`);
+    }
+
+    const rows: SupabaseExamSetRow[] = await res.json();
+    if (rows.length > 0) {
+      return mapRowToExamSet(rows[0]);
+    }
+  }
+
+  throw new Error('Kunde inte generera en unik provkod. Försök igen.');
+}
+
+export async function fetchExamSetByCode(
+  code: string
+): Promise<PublishedExamSet | null> {
+  const cleanCode = code.trim().toUpperCase();
+  if (!cleanCode) return null;
+
+  const res = await fetch(
+    `${EXAM_SETS_ENDPOINT}?code=eq.${encodeURIComponent(cleanCode)}&select=*`,
+    {
+      method: 'GET',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+      },
+    }
+  );
+
+  if (!res.ok) {
+    const errText = await res.text();
+    if (res.status === 404 || errText.includes('exam_sets')) {
+      throw new Error(
+        'Tabellen exam_sets är inte aktiverad i databasen ännu.'
+      );
+    }
+    throw new Error(`Kunde inte hämta provet (${res.status}).`);
+  }
+
+  const rows: SupabaseExamSetRow[] = await res.json();
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return null;
+  }
+
+  return mapRowToExamSet(rows[0]);
+}
+
+export async function fetchRecentExamSets(): Promise<PublishedExamSet[]> {
+  const res = await fetch(
+    `${EXAM_SETS_ENDPOINT}?select=*&order=created_at.desc&limit=20`,
+    {
+      method: 'GET',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+      },
+    }
+  );
+
+  if (!res.ok) {
+    return [];
+  }
+
+  const rows: SupabaseExamSetRow[] = await res.json();
+  return Array.isArray(rows) ? rows.map(mapRowToExamSet) : [];
+}
+
+export async function deleteExamSet(
+  code: string,
+  teacherPin: string
+): Promise<void> {
+  if (!teacherPin.trim()) {
+    throw new Error('Lås upp lärarläget först.');
+  }
+
+  const res = await fetch(
+    `${EXAM_SETS_ENDPOINT}?code=eq.${encodeURIComponent(code.trim().toUpperCase())}`,
+    {
+      method: 'DELETE',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Prefer: 'return=representation',
+        'x-teacher-pin': teacherPin.trim(),
+      },
+    }
+  );
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Kunde inte ta bort provkod (${res.status}): ${errText}`);
+  }
+}
+
+export async function recordSiteVisit(course?: CourseName): Promise<void> {
+  try {
+    const resolvedCourse = course || DEFAULT_COURSE;
+    const sessionKey = `${VISIT_SESSION_KEY}:${resolvedCourse}`;
+
+    if (
+      typeof window !== 'undefined' &&
+      window.sessionStorage.getItem(sessionKey)
+    ) {
+      return;
+    }
+
+    const res = await fetch(INCREMENT_VISIT_RPC, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ p_course: resolvedCourse }),
+    });
+
+    if (res.ok && typeof window !== 'undefined') {
+      window.sessionStorage.setItem(sessionKey, '1');
+    }
+  } catch {
+    // Ignorera nätverksfel så att besöksräknaren aldrig stör appen
+  }
+}
+
+export async function fetchSiteVisitStats(): Promise<SiteVisitStats> {
+  const res = await fetch(`${VISITS_ENDPOINT}?select=visit_date,course,visits`, {
+    method: 'GET',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error('Kunde inte hämta besöksstatistik.');
+  }
+
+  const rows: Array<{ visit_date: string; course?: string; visits: number }> =
+    await res.json();
+  const todayUtc = new Date().toISOString().slice(0, 10);
+
+  let totalVisits = 0;
+  let todayVisits = 0;
+  let unattributedVisits = 0;
+
+  const courseTotals = new Map<
+    string,
+    { totalVisits: number; todayVisits: number }
+  >();
+  for (const c of COURSE_CATALOG) {
+    courseTotals.set(c.id, { totalVisits: 0, todayVisits: 0 });
+  }
+
+  for (const row of rows) {
+    const count = Number(row.visits) || 0;
+    totalVisits += count;
+    if (row.visit_date === todayUtc) {
+      todayVisits += count;
+    }
+
+    const courseKey = (row.course || '').trim();
+    if (!courseKey || courseKey === 'TOTAL') {
+      unattributedVisits += count;
+    } else {
+      const existing = courseTotals.get(courseKey) ?? {
+        totalVisits: 0,
+        todayVisits: 0,
+      };
+      existing.totalVisits += count;
+      if (row.visit_date === todayUtc) {
+        existing.todayVisits += count;
+      }
+      courseTotals.set(courseKey, existing);
+    }
+  }
+
+  const byCourse: CourseVisitStat[] = Array.from(courseTotals.entries())
+    .map(([course, stats]) => ({
+      course,
+      totalVisits: stats.totalVisits,
+      todayVisits: stats.todayVisits,
+    }))
+    .sort(
+      (a, b) => b.totalVisits - a.totalVisits || b.todayVisits - a.todayVisits
+    );
+
+  return { totalVisits, todayVisits, byCourse, unattributedVisits };
+}
+
+export async function submitTaskReport(payload: {
+  taskId: string;
+  shortId: string;
+  course: string;
+  topic: string;
+  reason: string;
+  comment?: string;
+}): Promise<void> {
+  const res = await fetch(REPORTS_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    },
+    body: JSON.stringify([
+      {
+        task_id: payload.taskId,
+        short_id: payload.shortId,
+        course: payload.course,
+        topic: payload.topic,
+        reason: payload.reason.trim(),
+        comment: (payload.comment || '').trim().slice(0, 500),
+      },
+    ]),
+  });
+
+  if (!res.ok) {
+    throw new Error('Kunde inte skicka felanmälan just nu.');
+  }
+}
+
+export async function fetchTaskReports(): Promise<TaskReport[]> {
+  const res = await fetch(
+    `${REPORTS_ENDPOINT}?select=id,task_id,short_id,course,topic,reason,comment,created_at&order=created_at.desc`,
+    {
+      method: 'GET',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+      },
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error('Kunde inte hämta felrapporter.');
+  }
+
+  return res.json();
+}
+
+export async function deleteTaskReport(reportId: string): Promise<void> {
+  const res = await fetch(DELETE_REPORT_RPC, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ p_report_id: reportId }),
+  });
+
+  if (!res.ok) {
+    throw new Error('Kunde inte ta bort felrapporten.');
+  }
+}
+
+export async function fetchRemoteStudentProgress(
+  studyCode: string
+): Promise<RemoteStudentSyncPayload | null> {
+  const res = await fetch(STUDENT_PROGRESS_GET_RPC, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ p_code: studyCode }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Kunde inte hämta framsteg (${res.status}): ${errText}`);
+  }
+
+  const data = await res.json();
+  if (data === null || typeof data !== 'object') {
+    return null;
+  }
+
+  const tasks: Record<string, 'done' | 'review'> = {};
+  let dailyLog: RemoteStudentSyncPayload['dailyLog'];
+  let examHistory: unknown[] | undefined;
+
+  for (const [key, value] of Object.entries(
+    data as Record<string, unknown>
+  )) {
+    if (key === '__daily_log' && value && typeof value === 'object') {
+      const rawLog = value as {
+        goal?: unknown;
+        countsByDate?: Record<string, unknown>;
+      };
+      const countsByDate: Record<string, number> = {};
+      if (rawLog.countsByDate && typeof rawLog.countsByDate === 'object') {
+        for (const [dateKey, countVal] of Object.entries(rawLog.countsByDate)) {
+          const n = Number(countVal);
+          if (Number.isFinite(n) && n > 0) {
+            countsByDate[dateKey] = Math.floor(n);
+          }
+        }
+      }
+      dailyLog = {
+        goal: Math.max(1, Math.min(50, Number(rawLog.goal) || 5)),
+        countsByDate,
+      };
+    } else if (key === '__exam_history' && Array.isArray(value)) {
+      examHistory = value;
+    } else if (value === 'done' || value === 'review') {
+      tasks[key] = value;
+    }
+  }
+
+  return {
+    tasks,
+    dailyLog,
+    examHistory,
+  };
+}
+
+export async function saveRemoteStudentProgress(
+  studyCode: string,
+  payload: RemoteStudentSyncPayload
+): Promise<void> {
+  const serialized: Record<string, unknown> = {
+    ...payload.tasks,
+  };
+
+  if (payload.dailyLog) {
+    serialized.__daily_log = payload.dailyLog;
+  }
+  if (payload.examHistory) {
+    serialized.__exam_history = payload.examHistory;
+  }
+
+  const res = await fetch(STUDENT_PROGRESS_UPSERT_RPC, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      p_code: studyCode,
+      p_progress: serialized,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Kunde inte spara framsteg (${res.status}): ${errText}`);
+  }
+}
+
+export type AiProviderMode = 'edge' | 'gemini' | 'openai';
+
+export interface StoredAiSettings {
+  provider: AiProviderMode;
+  geminiApiKey: string;
+  geminiModel: string;
+  openaiApiKey: string;
+  openaiModel: string;
+}
+
+export interface AiTaskGenerationRequest {
+  prompt: string;
+  teacherPin: string;
+  settings?: StoredAiSettings;
+}
+
+const AI_SETTINGS_STORAGE_KEY = 'np_ma_teacher_ai_settings_v1';
+
+export function getStoredAiSettings(): StoredAiSettings {
+  const defaults: StoredAiSettings = {
+    provider: 'edge',
+    geminiApiKey: '',
+    geminiModel: 'gemini-2.5-flash',
+    openaiApiKey: '',
+    openaiModel: 'gpt-4o',
+  };
+  try {
+    const raw = localStorage.getItem(AI_SETTINGS_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<StoredAiSettings>;
+    return {
+      provider:
+        parsed.provider === 'gemini' || parsed.provider === 'openai'
+          ? parsed.provider
+          : 'edge',
+      geminiApiKey: String(parsed.geminiApiKey || ''),
+      geminiModel: String(parsed.geminiModel || 'gemini-2.5-flash'),
+      openaiApiKey: String(parsed.openaiApiKey || ''),
+      openaiModel: String(parsed.openaiModel || 'gpt-4o'),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function setStoredAiSettings(settings: StoredAiSettings): void {
+  try {
+    localStorage.setItem(AI_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignorera lagringsfel
+  }
+}
+
+export async function generateTasksWithAi(
+  req: AiTaskGenerationRequest
+): Promise<string> {
+  const settings = req.settings ?? getStoredAiSettings();
+
+  if (settings.provider === 'gemini') {
+    const apiKey = settings.geminiApiKey.trim();
+    if (!apiKey) {
+      throw new Error(
+        'Ange din Gemini API-nyckel under AI-inställningar, eller välj Supabase Edge Function.'
+      );
+    }
+    const model = settings.geminiModel.trim() || 'gemini-2.5-flash';
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: req.prompt }] }],
+          generationConfig: {
+            temperature: 0.65,
+          },
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Gemini API-fel (${res.status}): ${errText}`);
+    }
+
+    const data = await res.json();
+    const text: string =
+      data?.candidates?.[0]?.content?.parts
+        ?.map((p: { text?: string }) => p.text || '')
+        .join('\n') || '';
+
+    if (!text.trim()) {
+      throw new Error('Gemini returnerade ett tomt svar. Försök igen.');
+    }
+    return text.trim();
+  }
+
+  if (settings.provider === 'openai') {
+    const apiKey = settings.openaiApiKey.trim();
+    if (!apiKey) {
+      throw new Error(
+        'Ange din OpenAI API-nyckel under AI-inställningar, eller välj Supabase Edge Function.'
+      );
+    }
+    const model = settings.openaiModel.trim() || 'gpt-4o';
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.65,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Du är en svensk gymnasielärare i matematik som konstruerar uppgifter i exakt efterfrågat Markdown-format utan inledande eller avslutande småprat.',
+          },
+          { role: 'user', content: req.prompt },
+        ],
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`OpenAI API-fel (${res.status}): ${errText}`);
+    }
+
+    const data = await res.json();
+    const text: string = data?.choices?.[0]?.message?.content || '';
+    if (!text.trim()) {
+      throw new Error('OpenAI returnerade ett tomt svar. Försök igen.');
+    }
+    return text.trim();
+  }
+
+  // Standardläge: Supabase Edge Function (håller API-nyckeln dold på servern)
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/generate-tasks`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      'Content-Type': 'application/json',
+      'x-teacher-pin': req.teacherPin.trim(),
+    },
+    body: JSON.stringify({ prompt: req.prompt }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    if (res.status === 404) {
+      throw new Error(
+        'Supabase Edge Function "generate-tasks" är inte upplagd ännu. Öppna "AI-inställningar" nedan och lägg in en egen Gemini/OpenAI-nyckel i webbläsaren, eller deploya funktionen i Supabase.'
+      );
+    }
+    throw new Error(`Kunde inte generera uppgifter (${res.status}): ${errText}`);
+  }
+
+  const data = await res.json();
+  const markdown: string = data?.markdown || data?.text || '';
+  if (!markdown.trim()) {
+    throw new Error('Serverfunktionen returnerade inga uppgifter.');
+  }
+  return markdown.trim();
+}

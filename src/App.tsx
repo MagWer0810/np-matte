@@ -1,0 +1,825 @@
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import {
+  BarChart3,
+  BookOpen,
+  ClipboardCheck,
+  Cloud,
+  CloudOff,
+  Dumbbell,
+  GraduationCap,
+  HelpCircle,
+  Home,
+  Lock,
+} from 'lucide-react';
+import {
+  COURSE_CATALOG,
+  DEFAULT_COURSE,
+  type CourseName,
+  type MathTask,
+} from './types';
+import { getCachedTasks, syncTasksFromCloud } from './lib/storage';
+import { recordSiteVisit } from './lib/supabase';
+import {
+  getAllTaskProgress,
+  linkExistingStudyCode,
+  PROGRESS_UPDATED_EVENT,
+  syncNowWithStudyCode,
+  type TaskProgressStatus,
+} from './lib/studentProgress';
+import TrainingView, {
+  parseTrainingUrlParams,
+  type TopicPracticeRequest,
+  type TrainingFilterPreset,
+} from './components/TrainingView';
+import type { CustomExamLaunchPayload } from './components/ExamView';
+import type { SharedTaskSet } from './components/TaskSetView';
+import TaskCard, { formatTaskShortId } from './components/TaskCard';
+
+const HomeView = lazy(() => import('./components/HomeView'));
+const TaskSetView = lazy(() => import('./components/TaskSetView'));
+const DiagnosView = lazy(() => import('./components/DiagnosView'));
+const ExamView = lazy(() => import('./components/ExamView'));
+const StudentDashboardView = lazy(
+  () => import('./components/StudentDashboardView')
+);
+const BankView = lazy(() => import('./components/BankView'));
+const FormulaModal = lazy(() => import('./components/FormulaModal'));
+const GuideModal = lazy(() => import('./components/GuideModal'));
+
+type Tab = 'home' | 'training' | 'diagnos' | 'exam' | 'progress' | 'bank';
+
+const COURSE_STORAGE_KEY = 'np_ma_selected_course_v1';
+
+const STUDY_CODE_PARAM_KEYS = [
+  'study',
+  'code',
+  'kod',
+  'studiekod',
+  'studyCode',
+  'studycode',
+] as const;
+
+function extractStudyCodeFromUrl(): string | null {
+  try {
+    const searchParams = new URLSearchParams(window.location.search);
+    for (const key of STUDY_CODE_PARAM_KEYS) {
+      const val = searchParams.get(key);
+      if (val && val.trim()) return val.trim();
+    }
+
+    const rawHash = window.location.hash.replace(/^#/, '');
+    if (rawHash) {
+      const hashParams = new URLSearchParams(rawHash);
+      for (const key of STUDY_CODE_PARAM_KEYS) {
+        const val = hashParams.get(key);
+        if (val && val.trim()) return val.trim();
+      }
+    }
+  } catch {
+    // Ignorera URL-tolkningsfel
+  }
+  return null;
+}
+
+function cleanStudyCodeFromUrl(): void {
+  try {
+    const currentParams = new URLSearchParams(window.location.search);
+    for (const key of STUDY_CODE_PARAM_KEYS) {
+      currentParams.delete(key);
+    }
+    const cleanSearch = currentParams.toString();
+
+    let cleanHash = window.location.hash;
+    if (cleanHash) {
+      const hashParams = new URLSearchParams(cleanHash.replace(/^#/, ''));
+      for (const key of STUDY_CODE_PARAM_KEYS) {
+        hashParams.delete(key);
+      }
+      const nextHashStr = hashParams.toString();
+      cleanHash = nextHashStr ? `#${nextHashStr}` : '';
+    }
+
+    window.history.replaceState(
+      {},
+      '',
+      `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${cleanHash}`
+    );
+  } catch {
+    // Ignorera historikfel
+  }
+}
+
+function getInitialCourse(): CourseName {
+  try {
+    const saved = localStorage.getItem(COURSE_STORAGE_KEY);
+    if (saved && COURSE_CATALOG.some((c) => c.id === saved)) {
+      return saved as CourseName;
+    }
+  } catch {
+    // Ignorera lagringsfel
+  }
+  return DEFAULT_COURSE;
+}
+
+function getInitialTaskSet(): SharedTaskSet | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawSet = params.get('set');
+    if (!rawSet) return null;
+    const shortIds = rawSet
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+    if (shortIds.length === 0) return null;
+    return {
+      shortIds,
+      title: params.get('title') || '',
+      lockAnswers: params.get('lock') === '1',
+      fromTeacherPreview: false,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function getInitialExamCode(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawExam = params.get('exam');
+    if (!rawExam) return null;
+    const clean = rawExam.trim().toUpperCase();
+    return clean || null;
+  } catch {
+    return null;
+  }
+}
+
+export default function App() {
+  const initialTrainingPreset = useMemo(
+    () => parseTrainingUrlParams(window.location.search),
+    []
+  );
+  const initialUrlExamCode = useMemo(() => getInitialExamCode(), []);
+  const initialUrlStudyCode = useMemo(() => extractStudyCodeFromUrl(), []);
+
+  const [activeTab, setActiveTab] = useState<Tab>(() =>
+    initialTrainingPreset
+      ? 'training'
+      : initialUrlStudyCode
+        ? 'progress'
+        : 'home'
+  );
+  const [selectedCourse, setSelectedCourse] = useState<CourseName>(() =>
+    initialTrainingPreset ? initialTrainingPreset.course : getInitialCourse()
+  );
+  const [trainingPreset, setTrainingPreset] =
+    useState<TrainingFilterPreset | null>(initialTrainingPreset);
+  const [practiceRequest, setPracticeRequest] =
+    useState<TopicPracticeRequest | null>(null);
+  const [dedicatedExamCode, setDedicatedExamCode] = useState<string | null>(
+    initialUrlExamCode
+  );
+  const [initialExamCode, setInitialExamCode] = useState<string | null>(
+    initialUrlExamCode
+  );
+  const [preloadedCustomExam, setPreloadedCustomExam] =
+    useState<CustomExamLaunchPayload | null>(null);
+  const [formulaOpen, setFormulaOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [sharedTasks, setSharedTasks] = useState<MathTask[]>(() =>
+    getCachedTasks()
+  );
+  const [progressMap, setProgressMap] = useState<
+    Record<string, TaskProgressStatus>
+  >(() => getAllTaskProgress());
+  const [isOnline, setIsOnline] = useState<boolean>(true);
+  const [syncing, setSyncing] = useState<boolean>(false);
+  const [activeSet, setActiveSet] = useState<SharedTaskSet | null>(
+    getInitialTaskSet
+  );
+
+  const isLockedStudentMode = Boolean(activeSet || dedicatedExamCode);
+
+  useEffect(() => {
+    const syncProgress = () => setProgressMap(getAllTaskProgress());
+    window.addEventListener(PROGRESS_UPDATED_EVENT, syncProgress);
+    return () =>
+      window.removeEventListener(PROGRESS_UPDATED_EVENT, syncProgress);
+  }, []);
+
+  // Synka elevens studiekod automatiskt vid start, QR-/URL-länk och när fliken/mobilen blir aktiv
+  useEffect(() => {
+    if (initialUrlStudyCode) {
+      linkExistingStudyCode(initialUrlStudyCode)
+        .then(() => {
+          setProgressMap(getAllTaskProgress());
+          return syncNowWithStudyCode();
+        })
+        .catch(() => {
+          // Ignorera ogiltig kod i URL
+        })
+        .finally(() => {
+          cleanStudyCodeFromUrl();
+          setProgressMap(getAllTaskProgress());
+        });
+    } else {
+      syncNowWithStudyCode()
+        .then(() => setProgressMap(getAllTaskProgress()))
+        .catch(() => {});
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncNowWithStudyCode()
+          .then(() => setProgressMap(getAllTaskProgress()))
+          .catch(() => {});
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () =>
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [initialUrlStudyCode]);
+
+  const handleSelectCourse = (course: CourseName, targetTab?: Tab) => {
+    setSelectedCourse(course);
+    setPracticeRequest(null);
+    setTrainingPreset(null);
+    try {
+      localStorage.setItem(COURSE_STORAGE_KEY, course);
+    } catch {
+      // Ignorera lagringsfel
+    }
+    if (targetTab) {
+      setActiveTab(targetTab);
+    } else if (activeTab === 'home') {
+      setActiveTab('training');
+    }
+  };
+
+  const handleSync = async () => {
+    setSyncing(true);
+    const res = await syncTasksFromCloud();
+    setSharedTasks(res.tasks);
+    setIsOnline(res.online);
+    setSyncing(false);
+  };
+
+  useEffect(() => {
+    handleSync();
+
+    if (initialTrainingPreset) {
+      try {
+        localStorage.setItem(COURSE_STORAGE_KEY, initialTrainingPreset.course);
+        window.history.replaceState({}, '', window.location.pathname);
+      } catch {
+        // Ignorera lagrings-/historikfel
+      }
+    } else if (initialUrlExamCode) {
+      try {
+        window.history.replaceState({}, '', window.location.pathname);
+      } catch {
+        // Ignorera historikfel
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'home' && !isLockedStudentMode) {
+      recordSiteVisit(selectedCourse);
+    }
+  }, [activeTab, selectedCourse, isLockedStudentMode]);
+
+  const currentCourseDef = useMemo(
+    () =>
+      COURSE_CATALOG.find((c) => c.id === selectedCourse) ?? COURSE_CATALOG[3],
+    [selectedCourse]
+  );
+
+  const taskCountsByCourse = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const c of COURSE_CATALOG) {
+      counts[c.id] = 0;
+    }
+    for (const task of sharedTasks) {
+      const cId = task.course || DEFAULT_COURSE;
+      counts[cId] = (counts[cId] ?? 0) + 1;
+    }
+    return counts;
+  }, [sharedTasks]);
+
+  const courseTasks = useMemo(
+    () =>
+      sharedTasks.filter(
+        (task) => (task.course || DEFAULT_COURSE) === selectedCourse
+      ),
+    [sharedTasks, selectedCourse]
+  );
+
+  const courseReviewCount = useMemo(
+    () => courseTasks.filter((t) => progressMap[t.id] === 'review').length,
+    [courseTasks, progressMap]
+  );
+
+  const clearUrlSearchParams = () => {
+    try {
+      window.history.replaceState({}, '', window.location.pathname);
+    } catch {
+      // Ignorera historikfel
+    }
+  };
+
+  const handleExitTaskSet = () => {
+    const returnToBank = Boolean(activeSet?.fromTeacherPreview);
+    setActiveSet(null);
+    clearUrlSearchParams();
+    if (returnToBank) {
+      setActiveTab('bank');
+    }
+  };
+
+  const handleExitStandaloneExam = () => {
+    setDedicatedExamCode(null);
+    setInitialExamCode(null);
+    clearUrlSearchParams();
+    setActiveTab('home');
+  };
+
+  const handleLaunchSetInSimulator = (payload: CustomExamLaunchPayload) => {
+    setPreloadedCustomExam(payload);
+    setActiveSet(null);
+    clearUrlSearchParams();
+    setActiveTab('exam');
+  };
+
+  const [qrParams, setQrParams] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      solId: params.get('sol')?.trim().replace(/^#/, '').toUpperCase() || null,
+      solData: params.get('solData') || null,
+    };
+  });
+
+  const qrResolvedTask = useMemo<MathTask | null>(() => {
+    if (qrParams.solData) {
+      try {
+        const parsed = JSON.parse(
+          decodeURIComponent(atob(qrParams.solData))
+        );
+        return {
+          id: 'qr-generated',
+          course: parsed.c || DEFAULT_COURSE,
+          part: 'Delprov B',
+          topic: parsed.t || 'Övrigt',
+          level: parsed.l || 'E',
+          prompt: parsed.p || '',
+          shortAnswer: parsed.a || '',
+          solution: parsed.s || '',
+        } as MathTask;
+      } catch {
+        return null;
+      }
+    }
+
+    if (qrParams.solId && sharedTasks.length > 0) {
+      return (
+        sharedTasks.find((t) => {
+          const fullShort = formatTaskShortId(t)
+            .replace(/^#/, '')
+            .toUpperCase();
+          const bareShort = formatTaskShortId(t.id)
+            .replace(/^#/, '')
+            .toUpperCase();
+          return (
+            fullShort === qrParams.solId ||
+            bareShort === qrParams.solId ||
+            fullShort.endsWith(`-${qrParams.solId}`)
+          );
+        }) ?? null
+      );
+    }
+
+    return null;
+  }, [qrParams, sharedTasks]);
+
+  const handleExitQrView = () => {
+    clearUrlSearchParams();
+    setQrParams({ solId: null, solData: null });
+    setActiveTab('home');
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-100 text-slate-900">
+      <header className="bg-gradient-to-r from-indigo-700 via-indigo-600 to-blue-600 text-white shadow-md no-print">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => {
+              if (activeSet) {
+                setActiveSet(null);
+                clearUrlSearchParams();
+              }
+              if (dedicatedExamCode) {
+                setDedicatedExamCode(null);
+                setInitialExamCode(null);
+                clearUrlSearchParams();
+              }
+              setActiveTab('home');
+            }}
+            className="flex items-center gap-3 text-left transition hover:opacity-90"
+            title="Gå till startsidan"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white font-bold text-indigo-700 shadow-sm">
+              Ma
+            </div>
+            <div>
+              <h1 className="text-base font-bold text-white sm:text-lg">
+                {activeSet
+                  ? activeSet.title || 'Uppgiftspaket · Gy25'
+                  : dedicatedExamCode
+                    ? `Lärarprov · ${currentCourseDef.shortTitle}`
+                    : activeTab === 'home'
+                      ? 'Matematik – Gy25'
+                      : currentCourseDef.id}
+              </h1>
+              <div className="flex items-center gap-2 text-xs text-indigo-100">
+                <span>
+                  {activeSet
+                    ? 'Utvalt uppgiftspaket från lärare'
+                    : dedicatedExamCode
+                      ? `Provkod ${dedicatedExamCode} · ${currentCourseDef.id}`
+                      : activeTab === 'home'
+                        ? 'Tränings- & provplattform för gymnasiet'
+                        : currentCourseDef.hasNationalExam
+                          ? 'Nationella provet · Gy25'
+                          : 'Gymnasiekurs · Gy25'}
+                </span>
+                <span>·</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5">
+                  {isOnline ? (
+                    <>
+                      <Cloud className="h-3.5 w-3.5 text-emerald-300" />
+                      <span className="text-emerald-100">
+                        {syncing
+                          ? 'Synkar...'
+                          : activeTab === 'home' && !dedicatedExamCode
+                            ? `${sharedTasks.length} uppgifter i molnet`
+                            : `${courseTasks.length} uppgifter i kursen`}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <CloudOff className="h-3.5 w-3.5 text-amber-300" />
+                      <span className="text-amber-100">Offline-läge</span>
+                    </>
+                  )}
+                </span>
+              </div>
+            </div>
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!isLockedStudentMode && (
+              <nav className="flex flex-wrap rounded-xl bg-indigo-900/40 p-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('home')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    activeTab === 'home'
+                      ? 'bg-white text-indigo-700 shadow-sm'
+                      : 'text-indigo-100 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Home className="h-3.5 w-3.5" />
+                  <span>Start</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('training')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    activeTab === 'training'
+                      ? 'bg-white text-indigo-700 shadow-sm'
+                      : 'text-indigo-100 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Dumbbell className="h-3.5 w-3.5" />
+                  <span>Träning</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('diagnos')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    activeTab === 'diagnos'
+                      ? 'bg-white text-indigo-700 shadow-sm'
+                      : 'text-indigo-100 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <ClipboardCheck className="h-3.5 w-3.5" />
+                  <span>Diagnos</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('exam')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    activeTab === 'exam'
+                      ? 'bg-white text-indigo-700 shadow-sm'
+                      : 'text-indigo-100 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <GraduationCap className="h-3.5 w-3.5" />
+                  <span>Slutprov</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('progress')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    activeTab === 'progress'
+                      ? 'bg-white text-indigo-700 shadow-sm'
+                      : 'text-indigo-100 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <BarChart3 className="h-3.5 w-3.5" />
+                  <span>Statistik</span>
+                  {courseReviewCount > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                        activeTab === 'progress'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-amber-400 text-slate-950'
+                      }`}
+                    >
+                      {courseReviewCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('bank')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    activeTab === 'bank'
+                      ? 'bg-white text-indigo-700 shadow-sm'
+                      : 'text-indigo-100 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Lärarläge</span>
+                </button>
+              </nav>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/15 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/25"
+              title="Snabbguide för elever"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>Lathund</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setFormulaOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm hover:bg-amber-300"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>Formelblad</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Kursväljare för de 5 gymnasiekurserna */}
+        {!isLockedStudentMode && (
+          <div className="border-t border-white/15 bg-indigo-950/30">
+            <div className="mx-auto flex max-w-6xl items-center gap-1.5 overflow-x-auto px-4 py-2 sm:px-6">
+              <span className="mr-1 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-indigo-200">
+                Kurs:
+              </span>
+              {COURSE_CATALOG.map((course) => {
+                const isSelected =
+                  activeTab !== 'home' && course.id === selectedCourse;
+                const count = taskCountsByCourse[course.id] ?? 0;
+                return (
+                  <button
+                    key={course.id}
+                    type="button"
+                    onClick={() => handleSelectCourse(course.id)}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      isSelected
+                        ? 'bg-white text-indigo-800 shadow-sm'
+                        : 'text-indigo-100 hover:bg-white/15 hover:text-white'
+                    }`}
+                  >
+                    <span>{course.shortTitle}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                        isSelected
+                          ? 'bg-indigo-100 text-indigo-800'
+                          : 'bg-white/15 text-indigo-100'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        <Suspense
+          fallback={
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm font-medium text-slate-500 shadow-sm">
+              Laddar vy...
+            </div>
+          }
+        >
+          {qrParams.solId || qrParams.solData ? (
+            <div className="mx-auto max-w-3xl space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-white px-4 py-3 shadow-sm">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wide text-indigo-600">
+                    Lösningsförslag
+                  </span>
+                  {qrParams.solId && (
+                    <p className="font-mono text-sm font-bold text-slate-900">
+                      Uppgift #{qrParams.solId}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleExitQrView}
+                  className="rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700"
+                >
+                  Öppna hela matteappen
+                </button>
+              </div>
+
+              {!qrResolvedTask ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600 shadow-sm">
+                  {syncing
+                    ? 'Hämtar lösningsförslag...'
+                    : `Kunde inte hitta lösningsförslaget för uppgift #${qrParams.solId ?? ''}.`}
+                </div>
+              ) : (
+                <TaskCard
+                  task={qrResolvedTask}
+                  index={0}
+                  showCourseBadge
+                  forceShowAnswers={true}
+                />
+              )}
+            </div>
+          ) : activeSet ? (
+            <TaskSetView
+              activeSet={activeSet}
+              sharedTasks={sharedTasks}
+              selectedCourse={selectedCourse}
+              syncing={syncing}
+              onExit={handleExitTaskSet}
+              onLaunchInSimulator={handleLaunchSetInSimulator}
+            />
+          ) : dedicatedExamCode ? (
+            <ExamView
+              sharedTasks={courseTasks}
+              allTasks={sharedTasks}
+              course={selectedCourse}
+              initialExamCode={initialExamCode}
+              onClearInitialExamCode={() => setInitialExamCode(null)}
+              standaloneTeacherExam
+              onExitStandaloneExam={handleExitStandaloneExam}
+              onExamCourseResolved={(examCourse) =>
+                setSelectedCourse(examCourse)
+              }
+              onTasksSyncedFallback={(fresh) => setSharedTasks(fresh)}
+            />
+          ) : (
+            <>
+              {activeTab === 'home' && (
+                <HomeView
+                  sharedTasksCount={sharedTasks.length}
+                  taskCountsByCourse={taskCountsByCourse}
+                  onSelectCourse={handleSelectCourse}
+                  onOpenProgress={() => setActiveTab('progress')}
+                  onOpenFormula={() => setFormulaOpen(true)}
+                  onOpenBank={() => setActiveTab('bank')}
+                />
+              )}
+
+              {activeTab === 'training' && (
+                <TrainingView
+                  sharedTasks={courseTasks}
+                  course={selectedCourse}
+                  initialTopicRequest={practiceRequest}
+                  initialFilterPreset={trainingPreset}
+                />
+              )}
+
+              {activeTab === 'diagnos' && (
+                <DiagnosView
+                  course={selectedCourse}
+                  tasks={courseTasks}
+                  onPracticeTopic={(topic) => {
+                    setTrainingPreset(null);
+                    setPracticeRequest({ topic, seq: Date.now() });
+                    setActiveTab('training');
+                  }}
+                />
+              )}
+
+              {activeTab === 'exam' && (
+                <ExamView
+                  sharedTasks={courseTasks}
+                  allTasks={sharedTasks}
+                  course={selectedCourse}
+                  initialExamCode={initialExamCode}
+                  onClearInitialExamCode={() => setInitialExamCode(null)}
+                  preloadedCustomExam={preloadedCustomExam}
+                  onClearPreloadedCustomExam={() => setPreloadedCustomExam(null)}
+                  onExamCourseResolved={(examCourse) =>
+                    setSelectedCourse(examCourse)
+                  }
+                  onTasksSyncedFallback={(fresh) => setSharedTasks(fresh)}
+                />
+              )}
+
+              {activeTab === 'progress' && (
+                <StudentDashboardView
+                  course={selectedCourse}
+                  courseTasks={courseTasks}
+                  allTasks={sharedTasks}
+                  onPracticeTopic={(topic) => {
+                    setTrainingPreset(null);
+                    setPracticeRequest({ topic, seq: Date.now() });
+                    setActiveTab('training');
+                  }}
+                  onPracticeWeaknesses={() => {
+                    setPracticeRequest(null);
+                    setTrainingPreset({
+                      course: selectedCourse,
+                      weaknessFocus: true,
+                      seq: Date.now(),
+                    });
+                    setActiveTab('training');
+                  }}
+                  onSelectCourse={(c) => handleSelectCourse(c)}
+                />
+              )}
+
+              {activeTab === 'bank' && (
+                <BankView
+                  sharedTasks={courseTasks}
+                  allTasks={sharedTasks}
+                  isOnline={isOnline}
+                  onTasksUpdated={(updated) => setSharedTasks(updated)}
+                  onSyncNow={handleSync}
+                  course={selectedCourse}
+                  onPreviewSet={(shortIds, title, lockAnswers, meta) =>
+                    setActiveSet({
+                      shortIds,
+                      title,
+                      lockAnswers,
+                      fromTeacherPreview: true,
+                      durationMinutes: meta?.durationMinutes,
+                      calculatorMode: meta?.calculatorMode,
+                      gradeMatrix: meta?.gradeMatrix,
+                    })
+                  }
+                />
+              )}
+            </>
+          )}
+        </Suspense>
+      </main>
+
+      {formulaOpen && (
+        <Suspense fallback={null}>
+          <FormulaModal
+            open={formulaOpen}
+            onClose={() => setFormulaOpen(false)}
+            course={selectedCourse}
+          />
+        </Suspense>
+      )}
+
+      {guideOpen && (
+        <Suspense fallback={null}>
+          <GuideModal
+            isOpen={guideOpen}
+            onClose={() => setGuideOpen(false)}
+            role="student"
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}

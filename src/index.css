@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    @apply bg-slate-100 text-slate-900 antialiased;
+  }
+}
+
+/* Utskrifts- och PDF-mall för provhäfte & lärarfacit */
+.print-only {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm 14mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-only-flex {
+    display: flex !important;
+  }
+
+  /* Förhindra att en uppgift klipps mitt itu över sidbrytning */
+  .print-task-wrapper {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 14px;
+  }
+
+  /* Dölj interaktiva knappar, kladdblock och inmatningsfält inuti uppgiftskort vid utskrift */
+  .print-clean-task button,
+  .print-clean-task textarea,
+  .print-clean-task input,
+  .print-clean-task select {
+    display: none !important;
+  }
+
+  .print-clean-task > div {
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+}
