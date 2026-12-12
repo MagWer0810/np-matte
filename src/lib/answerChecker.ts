@@ -144,6 +144,34 @@ function isNoSolutionText(str: string): boolean {
   );
 }
 
+/**
+ * Tar bort balanserade yttre parenteser runt ett helt svar, t.ex. (c=2) -> c=2,
+ * men behåller koordinatpar som innehåller kommatecken, t.ex. (2, 3).
+ */
+function unwrapOuterParens(str: string): string {
+  let s = str.trim();
+  while (s.length >= 2 && s.startsWith('(') && s.endsWith(')')) {
+    const inner = s.slice(1, -1);
+    if (inner.includes(',')) break;
+
+    let depth = 0;
+    let wrapsWholeString = true;
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '(') depth++;
+      else if (s[i] === ')') {
+        depth--;
+        if (depth === 0 && i < s.length - 1) {
+          wrapsWholeString = false;
+          break;
+        }
+      }
+    }
+    if (!wrapsWholeString || depth !== 0) break;
+    s = inner.trim();
+  }
+  return s;
+}
+
 function cleanMathString(raw: string): string {
   if (isNoSolutionText(raw)) {
     return 'NOSOLUTION';
@@ -179,9 +207,15 @@ function cleanMathString(raw: string): string {
     )
     .trim();
 
+  // Ta bort avslutande skiljetecken (t.ex. punkt efter facitsvar)
+  s = s.replace(/[.!]+$/g, '').trim();
+
   // Byt svenskt decimalkomma mellan siffror mot punkt (t.ex. 0,5 eller 0{,}5 -> 0.5)
   s = s.replace(/(\d)\{,\}(\d)/g, '$1.$2');
   s = s.replace(/(\d),(\d)/g, '$1.$2');
+
+  // Ta bort yttre parenteser runt hela svaret (t.ex. (c=2) -> c=2) och ev. punkt inuti
+  s = unwrapOuterParens(s).replace(/[.!]+$/g, '').trim();
 
   // Ta bort avslutande enheter
   s = s.replace(UNIT_REGEX, '').trim();
@@ -488,6 +522,45 @@ function expandPlusMinusParts(parts: string[]): string[] {
   return expanded;
 }
 
+/**
+ * Delar upp deluppgifter på formen "a) ... b) ..." (både på samma rad och med radbrytningar).
+ */
+function parseLabeledSubTasks(
+  raw: string
+): Array<{ label: string; answer: string }> | null {
+  const withoutDollar = raw.replace(/\$+/g, '').trim();
+  const labelRegex = /(?:^|[\s,;.])([a-h])\)\s*/gi;
+  const matches: Array<{ label: string; start: number; contentStart: number }> =
+    [];
+
+  let m: RegExpExecArray | null;
+  while ((m = labelRegex.exec(withoutDollar)) !== null) {
+    matches.push({
+      label: m[1].toLowerCase(),
+      start: m.index,
+      contentStart: m.index + m[0].length,
+    });
+  }
+
+  if (matches.length < 2 || matches[0].label !== 'a') {
+    return null;
+  }
+
+  const subTasks: Array<{ label: string; answer: string }> = [];
+  for (let i = 0; i < matches.length; i++) {
+    const end =
+      i + 1 < matches.length ? matches[i + 1].start : withoutDollar.length;
+    const answer = withoutDollar.slice(matches[i].contentStart, end).trim();
+    if (!answer) return null;
+    subTasks.push({ label: matches[i].label, answer });
+  }
+
+  const uniqueLabels = new Set(subTasks.map((s) => s.label));
+  if (uniqueLabels.size !== subTasks.length) return null;
+
+  return subTasks;
+}
+
 function parseNamedAssignments(
   raw: string
 ): Array<{ varName: string; value: string }> | null {
@@ -525,6 +598,43 @@ export function checkShortAnswer(
   const cleanExpectedDisplay = expectedShortAnswer.replace(/\$+/g, '').trim();
 
   if (!trimmedInput) {
+    return { isCorrect: false, normalizedExpected: cleanExpectedDisplay };
+  }
+
+  // Stöd för deluppgifter (t.ex. "a) (c=2). b) (x=1,5).")
+  const expectedSubTasks = parseLabeledSubTasks(expectedShortAnswer);
+  if (expectedSubTasks) {
+    const userSubTasks = parseLabeledSubTasks(trimmedInput);
+    if (userSubTasks) {
+      const isCorrect =
+        userSubTasks.length === expectedSubTasks.length &&
+        expectedSubTasks.every((eSub) => {
+          const uSub = userSubTasks.find((u) => u.label === eSub.label);
+          return (
+            uSub !== undefined &&
+            checkShortAnswer(uSub.answer, eSub.answer).isCorrect
+          );
+        });
+      return { isCorrect, normalizedExpected: cleanExpectedDisplay };
+    }
+
+    // Om eleven skrivit delsvaren utan "a)" och "b)", t.ex. "c=2, x=1,5"
+    const normalizedInput = trimmedInput
+      .replace(/(\d)\{,\}(\d)/g, '$1.$2')
+      .replace(/(\d),(\d)/g, '$1.$2');
+    const plainUserParts = normalizedInput
+      .split(/\s*(?:,\s*(?![^()]*\))|;|\r?\n)\s*/i)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (plainUserParts.length === expectedSubTasks.length) {
+      const isCorrect = expectedSubTasks.every(
+        (eSub, idx) =>
+          checkShortAnswer(plainUserParts[idx], eSub.answer).isCorrect
+      );
+      return { isCorrect, normalizedExpected: cleanExpectedDisplay };
+    }
+
     return { isCorrect: false, normalizedExpected: cleanExpectedDisplay };
   }
 
