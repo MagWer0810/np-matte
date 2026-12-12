@@ -1216,7 +1216,6 @@ function unwrapBalancedParens(raw: string): string {
   }
   return cur;
 }
-
 function normalizeMathCore(raw: string): string {
   let s = normalizeArrowsAndSymbols(raw).toLowerCase();
   s = s.replace(/(\d),(\d)/g, '$1.$2');
