@@ -1,16 +1,3 @@
-import {
-  BarChart3,
-  BookOpen,
-  ClipboardCheck,
-  Cloud,
-  CloudOff,
-  Dumbbell,
-  GraduationCap,
-  HelpCircle,
-  Home,
-  Lock,
-  User,
-} from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
@@ -490,9 +477,9 @@ export default function App() {
                 </span>
               </div>
               <div className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-indigo-200/85">
-  <User className="h-3 w-3 opacity-80" />
-  <span>Magnus Werley</span>
-</div>
+                <User className="h-3 w-3 opacity-80" />
+                <span>Magnus Werley</span>
+              </div>
             </div>
           </button>
 
