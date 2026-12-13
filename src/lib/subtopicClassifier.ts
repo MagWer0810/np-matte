@@ -120,12 +120,6 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
       'Linjära differentialekvationer av andra ordningen',
       'Digitala & numeriska lösningsmetoder',
     ],
-    Differentialekvationer: [
-      'Begrepp, uppställning & verifiering',
-      'Linjära differentialekvationer av första ordningen',
-      'Linjära differentialekvationer av andra ordningen',
-      'Digitala & numeriska lösningsmetoder',
-    ],
     'Bevisföring och logik': [
       'Direkt, indirekt & motsägelsebevis',
       'Matematisk induktion',
