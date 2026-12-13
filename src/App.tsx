@@ -413,7 +413,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
       <header className="bg-gradient-to-r from-indigo-700 via-indigo-600 to-blue-600 text-white shadow-md no-print">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:flex-nowrap">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 xl:flex-nowrap">
           <button
             type="button"
             onClick={() => {
@@ -444,7 +444,7 @@ export default function App() {
                       ? 'Matematik – Gy25'
                       : currentCourseDef.id}
               </h1>
-              <div className="flex items-center gap-2 whitespace-nowrap text-xs text-indigo-100">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-indigo-100">
                 <span>
                   {activeSet
                     ? 'Utvalt uppgiftspaket från lärare'
@@ -484,7 +484,7 @@ export default function App() {
             </div>
           </button>
 
-          <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+          <div className="flex flex-wrap items-center gap-2 xl:shrink-0">
             {!isLockedStudentMode && (
               <nav className="flex flex-wrap rounded-xl bg-indigo-900/40 p-1">
                 <button
