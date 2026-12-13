@@ -40,6 +40,12 @@ const GuideModal = lazy(() => import('./GuideModal'));
 export type CreatorTab = 'ai' | 'manual' | 'markdown';
 type FigureBuilderKind = 'none' | 'graph' | 'triangle' | 'unit-circle';
 
+export interface ParallelLaunchRequest {
+  seq: number;
+  sourceShortId: string;
+  course: CourseName;
+}
+
 interface Props {
   activeCourse: CourseName;
   targetCourse: CourseName;
@@ -60,6 +66,7 @@ interface Props {
   ) => void;
   onPreviewTextImport: () => void;
   onFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  parallelLaunchRequest?: ParallelLaunchRequest | null;
 }
 
 class PreviewErrorBoundary extends React.Component<
@@ -296,6 +303,7 @@ export default function TaskCreatorStudio({
   onImportCalculatorModeChange,
   onPreviewTextImport,
   onFileUpload,
+  parallelLaunchRequest,
 }: Props) {
   const [activeTab, setActiveTab] = useState<CreatorTab>('ai');
   const [copiedPrompt, setCopiedPrompt] = useState(false);
@@ -327,6 +335,17 @@ export default function TaskCreatorStudio({
     useState<boolean>(true);
   const [askAiForFile, setAskAiForFile] = useState<boolean>(true);
   const [aiImportAsExamOnly, setAiImportAsExamOnly] = useState<boolean>(false);
+  const [activeParallelSourceId, setActiveParallelSourceId] = useState<
+    string | null
+  >(null);
+
+  useEffect(() => {
+    if (!parallelLaunchRequest) return;
+    setActiveTab('ai');
+    setAiImportAsExamOnly(true);
+    setAiPastedResponse('');
+    setActiveParallelSourceId(parallelLaunchRequest.sourceShortId);
+  }, [parallelLaunchRequest]);
 
   const aiCount = useMemo(() => {
     const parsed = parseInt(aiCountInput, 10);
@@ -994,6 +1013,34 @@ export default function TaskCreatorStudio({
       {/* =================================================================== */}
       {activeTab === 'ai' && (
         <div className="mt-4 space-y-4">
+          {activeParallelSourceId && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-purple-300 bg-purple-50/90 p-3.5 text-xs text-purple-950">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 font-bold">
+                  <Sparkles className="h-4 w-4 text-purple-600" />
+                  <span>
+                    Parallellprompt för {activeParallelSourceId} ligger klar i
+                    urklipp!
+                  </span>
+                </div>
+                <p className="text-purple-900/85">
+                  1. Klistra in (Ctrl+V / Cmd+V) i ChatGPT eller Gemini. 2.
+                  Kopiera svaret och klicka på{' '}
+                  <strong>Klistra in från urklipp & förhandsgranska</strong>{' '}
+                  nedan – uppgiften är redan förinställd på att sparas i{' '}
+                  <strong>provbanken</strong>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveParallelSourceId(null)}
+                className="rounded-lg border border-purple-200 bg-white px-2.5 py-1 font-semibold text-purple-800 hover:bg-purple-100"
+              >
+                Stäng notis
+              </button>
+            </div>
+          )}
+
           <div>
             <h3 className="text-sm font-bold text-slate-900">
               Skapa NP-uppgifter med din vanliga AI

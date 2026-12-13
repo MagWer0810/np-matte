@@ -42,6 +42,7 @@ import {
   Database,
   Printer,
   QrCode,
+  Sparkles,
 } from 'lucide-react';
 import {
   COURSE_CATALOG,
@@ -237,6 +238,77 @@ export function buildShareableExamCodeUrl(code: string): string {
   return url.toString();
 }
 
+async function copyTextSafely(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function buildParallelTaskAiPrompt(
+  task: MathTask,
+  fallbackCourse: CourseName
+): string {
+  const clean = normalizeTask(task);
+  const resolvedCourse = task.course || fallbackCourse;
+  const subtopic = getTaskSubtopic(task);
+  const pointParts: string[] = [];
+  if (clean.points.e > 0) pointParts.push(`${clean.points.e} E`);
+  if (clean.points.c > 0) pointParts.push(`${clean.points.c} C`);
+  if (clean.points.a > 0) pointParts.push(`${clean.points.a} A`);
+  const pointsLabel =
+    pointParts.length > 0 ? pointParts.join(', ') : `1 ${clean.level}`;
+
+  const calcRule = isCalculatorAllowed(task)
+    ? 'Miniräknare/digitala verktyg är TILLÅTNA (Delprov B).'
+    : 'UTAN miniräknare/digitala verktyg (Delprov A – välj siffror så att alla steg går att räkna ut exakt för hand).';
+
+  const originalMarkdown = [
+    `### Uppgift 1 | ${clean.part} | ${clean.topic} | Nivå ${clean.level} (${pointsLabel})`,
+    subtopic ? `Moment: ${subtopic}` : '',
+    '',
+    clean.prompt.trim(),
+    '',
+    clean.shortAnswer ? `Kortfacit: ${clean.shortAnswer.trim()}` : '',
+    clean.hint ? `Ledtråd: ${clean.hint.trim()}` : '',
+    `Lösning: ${clean.solution.trim()}`,
+    clean.grading ? `Bedömning: ${clean.grading.trim()}` : '',
+  ]
+    .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+    .join('\n');
+
+  return [
+    `UPPDRAG: Skapa 1 st helt ny PARALLELLUPPGIFT (B-variant för provbank) baserad på originaluppgiften nedan för kursen ${resolvedCourse}.`,
+    '',
+    '### KRAV PÅ PARALLELLUPPGIFTEN',
+    `- **Samma matematiska innehåll & nivå:** Pröva exakt samma begrepp/metod (${clean.topic} – ${subtopic}) med samma poängprofil (${pointsLabel}) och samma hjälpmedelsregel: ${calcRule}`,
+    '- **Nya tal och ny inramning:** Byt ut siffror, konstanter, funktioner och eventuell vardagskontext så att elever som har räknat originaluppgiften inte känner igen denna uppgift.',
+    '- **Ny uträkning i alla fält:** Räkna om hela uppgiften noggrant i två steg så att `Kortfacit`, `Ledtråd`, steg-för-steg-`Lösning` och `Bedömning` stämmer 100 % med de nya siffrorna.',
+    '- **Eventuell figur:** Om originaluppgiften innehåller ett ```` ```figur ````-block (`graph`, `triangle` eller `unit-circle`), ska du behålla exakt samma JSON-struktur men uppdatera funktioner, axelgränser, skuggade intervall, sidlängder eller vinklar så att figuren stämmer med den nya uppgiften.',
+    '- **KaTeX-hygien:** Använd `$ ... $` för inline-matematik och `$$ ... $$` för fristående ekvationer. Blanda aldrig svensk text inuti `$ ... $` utan `\\text{...}`.',
+    '- **Format:** Svara ENDAST med den färdiga uppgiften i ren Markdown (börja direkt med `### Uppgift 1 | ...`) utan inledande eller avslutande småprat.',
+    '',
+    '---',
+    '### ORIGINALUPPGIFT ATT SKAPA PARALLELL TILL',
+    originalMarkdown,
+  ].join('\n');
+}
+
 export default function BankView({
   sharedTasks,
   allTasks,
@@ -372,6 +444,12 @@ export default function BankView({
   >({});
 
   const [visibleLimit, setVisibleLimit] = useState<number>(25);
+  const [parallelLaunchRequest, setParallelLaunchRequest] = useState<{
+    seq: number;
+    sourceShortId: string;
+    course: CourseName;
+  } | null>(null);
+  const creatorStudioSectionRef = useRef<HTMLDivElement | null>(null);
   const taskListSectionRef = useRef<HTMLDivElement | null>(null);
   const examBuilderSectionRef = useRef<HTMLDivElement | null>(null);
   const importPreviewSectionRef = useRef<HTMLDivElement | null>(null);
@@ -1546,6 +1624,35 @@ export default function BankView({
     }
   };
 
+  const handleCreateAiParallelTask = async (task: MathTask) => {
+    const shortId = formatTaskShortId(task);
+    const taskCourse = task.course || activeCourse;
+    const promptText = buildParallelTaskAiPrompt(task, activeCourse);
+
+    const copied = await copyTextSafely(promptText);
+    setTargetCourse(taskCourse);
+    setParallelLaunchRequest({
+      seq: Date.now(),
+      sourceShortId: shortId,
+      course: taskCourse,
+    });
+
+    setErrorMsg('');
+    if (copied) {
+      setStatusMsg(
+        `AI-prompt för parallelluppgift till ${shortId} är kopierad! Klistra in i ChatGPT/Gemini, kopiera svaret och hämta in det i AI-studion nedan (förinställd på provbanken).`
+      );
+    } else {
+      setErrorMsg(
+        'Webbläsaren blockerade automatisk kopiering till urklipp. Öppna appen i en egen flik och försök igen.'
+      );
+    }
+
+    setTimeout(() => {
+      creatorStudioSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, 50);
+  };
+
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     const candidate = pinInput.trim();
@@ -2557,7 +2664,7 @@ export default function BankView({
       </div>
 
       {/* Uppgiftsstudio: Generera med AI, Skapa manuellt & Importera Markdown */}
-      <div className="no-print">
+      <div ref={creatorStudioSectionRef} className="no-print">
         <TaskCreatorStudio
           activeCourse={activeCourse}
           targetCourse={targetCourse}
@@ -2576,6 +2683,7 @@ export default function BankView({
           onImportCalculatorModeChange={setImportCalculatorMode}
           onPreviewTextImport={handlePreviewTextImport}
           onFileUpload={handleFileUpload}
+          parallelLaunchRequest={parallelLaunchRequest}
         />
       </div>
 
@@ -4680,6 +4788,17 @@ export default function BankView({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleCreateAiParallelTask(task)}
+                        disabled={busy}
+                        title="Kopierar uppgiften med instruktion till ChatGPT/Gemini för att skapa en ny variant med omräknat facit och lösning"
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-900 transition hover:bg-indigo-100 disabled:opacity-50"
+                      >
+                        <Sparkles className="h-3 w-3 text-indigo-600" />
+                        <span>Skapa AI-parallell</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => handleToggleExamOnlySingle(task)}
