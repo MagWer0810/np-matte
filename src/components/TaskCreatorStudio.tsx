@@ -502,7 +502,10 @@ export default function TaskCreatorStudio({
       onErrorMsg('Lås upp lärarläget med din lärarkod först.');
       return;
     }
-    const cleaned = upgradeLegacyFigureBlocks(rawText.trim());
+    const withoutOuterFence = rawText
+      .trim()
+      .replace(/^(`{3,4})(?:markdown|md)?[ \t]*\r?\n([\s\S]*?)\r?\n\1$/i, '$2');
+    const cleaned = upgradeLegacyFigureBlocks(withoutOuterFence.trim());
     if (!cleaned) {
       onErrorMsg('Klistra in svaret från AI:n först.');
       return;

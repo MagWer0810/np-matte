@@ -301,7 +301,7 @@ function buildParallelTaskAiPrompt(
     '- **Ny uträkning i alla fält:** Räkna om hela uppgiften noggrant i två steg så att `Kortfacit`, `Ledtråd`, steg-för-steg-`Lösning` och `Bedömning` stämmer 100 % med de nya siffrorna.',
     '- **Eventuell figur:** Om originaluppgiften innehåller ett ```` ```figur ````-block (`graph`, `triangle` eller `unit-circle`), ska du behålla exakt samma JSON-struktur men uppdatera funktioner, axelgränser, skuggade intervall, sidlängder eller vinklar så att figuren stämmer med den nya uppgiften.',
     '- **KaTeX-hygien:** Använd `$ ... $` för inline-matematik och `$$ ... $$` för fristående ekvationer. Blanda aldrig svensk text inuti `$ ... $` utan `\\text{...}`.',
-    '- **Format:** Svara ENDAST med den färdiga uppgiften i ren Markdown (börja direkt med `### Uppgift 1 | ...`) utan inledande eller avslutande småprat.',
+    '- **Format:** Omslut HELA svaret i ett enda yttre kodblock med fyra grav-tecken (````markdown överst och ```` längst ner) så att hela uppgiften inklusive ```figur-blocket kopieras med ett enda klick. Börja direkt med `### Uppgift 1 | ...` inuti kodblocket utan småprat.',
     '',
     '---',
     '### ORIGINALUPPGIFT ATT SKAPA PARALLELL TILL',
