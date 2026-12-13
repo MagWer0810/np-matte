@@ -413,7 +413,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
       <header className="bg-gradient-to-r from-indigo-700 via-indigo-600 to-blue-600 text-white shadow-md no-print">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 xl:flex-nowrap">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 xl:min-h-[96px] xl:flex-nowrap">
           <button
             type="button"
             onClick={() => {
@@ -466,7 +466,7 @@ export default function App() {
                           ? 'Synkar...'
                           : activeTab === 'home' && !dedicatedExamCode
                             ? `${sharedTasks.length} uppgifter i molnet`
-                            : `${courseTasks.length} uppgifter i kursen`}
+                            : `${courseTasks.length} uppgifter`}
                       </span>
                     </>
                   ) : (
