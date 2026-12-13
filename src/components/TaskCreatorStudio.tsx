@@ -16,6 +16,7 @@ import {
   ClipboardPaste,
   Download,
   HelpCircle,
+  EyeOff,
 } from 'lucide-react';
 import {
   COURSE_CATALOG,
@@ -325,6 +326,7 @@ export default function TaskCreatorStudio({
   const [autoDownloadMdOnPaste, setAutoDownloadMdOnPaste] =
     useState<boolean>(true);
   const [askAiForFile, setAskAiForFile] = useState<boolean>(true);
+  const [aiImportAsExamOnly, setAiImportAsExamOnly] = useState<boolean>(false);
 
   const aiCount = useMemo(() => {
     const parsed = parseInt(aiCountInput, 10);
@@ -497,7 +499,10 @@ export default function TaskCreatorStudio({
       downloadMarkdownFile(downloadedName, cleaned);
     }
 
-    const parsed = parseMarkdownTasks(cleaned, targetCourse);
+    const parsed = parseMarkdownTasks(cleaned, targetCourse).map((task) => ({
+      ...task,
+      isExamOnly: aiImportAsExamOnly,
+    }));
     if (parsed.length === 0) {
       setActiveTab('markdown');
       onErrorMsg(
@@ -564,6 +569,7 @@ export default function TaskCreatorStudio({
   const [manualGrading, setManualGrading] = useState<string>(
     '+1 E för korrekt derivering av samtliga termer.'
   );
+  const [manualExamOnly, setManualExamOnly] = useState<boolean>(false);
   const [manualSaving, setManualSaving] = useState<boolean>(false);
 
   // Visuell figurbyggare
@@ -763,33 +769,35 @@ export default function TaskCreatorStudio({
         : {}),
       solution:
         manualSolution.trim() || manualShortAnswer.trim() || 'Se facit.',
-      ...(manualHint.trim() ? { hint: manualHint.trim() } : {}),
-      ...(manualGrading.trim() ? { grading: manualGrading.trim() } : {}),
-      calculatorAllowed: resolvedCalc,
-      source: 'supabase',
-    };
-
-    return normalizeTask(raw);
-  }, [
-    figureKind,
-    customFigureJson,
-    manualSubtopic,
-    manualCustomSubtopic,
-    manualCalcOverride,
-    manualPart,
-    targetCourse,
-    manualTopic,
-    targetCourseDef,
-    manualLevel,
-    manualPointsE,
-    manualPointsC,
-    manualPointsA,
-    manualPrompt,
-    manualShortAnswer,
-    manualSolution,
-    manualHint,
-    manualGrading,
-  ]);
+        ...(manualHint.trim() ? { hint: manualHint.trim() } : {}),
+        ...(manualGrading.trim() ? { grading: manualGrading.trim() } : {}),
+        calculatorAllowed: resolvedCalc,
+        isExamOnly: manualExamOnly,
+        source: 'supabase',
+      };
+  
+      return normalizeTask(raw);
+    }, [
+      figureKind,
+      customFigureJson,
+      manualSubtopic,
+      manualCustomSubtopic,
+      manualCalcOverride,
+      manualPart,
+      targetCourse,
+      manualTopic,
+      targetCourseDef,
+      manualLevel,
+      manualPointsE,
+      manualPointsC,
+      manualPointsA,
+      manualPrompt,
+      manualShortAnswer,
+      manualSolution,
+      manualHint,
+      manualGrading,
+      manualExamOnly,
+    ]);
 
   const liveFormulaIssues = useMemo(
     () => validateTaskFormulas(liveManualTask),
@@ -1220,18 +1228,31 @@ export default function TaskCreatorStudio({
               </div>
             </div>
 
-            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-emerald-950">
-              <input
-                type="checkbox"
-                checked={autoDownloadMdOnPaste}
-                onChange={(e) => setAutoDownloadMdOnPaste(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-emerald-300 text-emerald-600"
-              />
-              <span>
-                Spara automatiskt en <code>.md</code>-fil till datorn vid
-                inklistring
-              </span>
-            </label>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-emerald-950">
+                <input
+                  type="checkbox"
+                  checked={autoDownloadMdOnPaste}
+                  onChange={(e) => setAutoDownloadMdOnPaste(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-emerald-300 text-emerald-600"
+                />
+                <span>
+                  Spara automatiskt en <code>.md</code>-fil till datorn vid
+                  inklistring
+                </span>
+              </label>
+
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-950">
+                <input
+                  type="checkbox"
+                  checked={aiImportAsExamOnly}
+                  onChange={(e) => setAiImportAsExamOnly(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-purple-300 text-purple-600"
+                />
+                <EyeOff className="h-3.5 w-3.5 text-purple-600" />
+                <span>Lägg i provbanken (dold för elever)</span>
+              </label>
+            </div>
 
             <textarea
               rows={3}
@@ -1961,10 +1982,22 @@ export default function TaskCreatorStudio({
               </PreviewErrorBoundary>
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-3">
-              <button
-                type="button"
-                onClick={handleDownloadManualMarkdown}
+            <div className="space-y-3 border-t border-slate-200 pt-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-purple-200 bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-950">
+                <input
+                  type="checkbox"
+                  checked={manualExamOnly}
+                  onChange={(e) => setManualExamOnly(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-purple-300 text-purple-600"
+                />
+                <EyeOff className="h-3.5 w-3.5 text-purple-600" />
+                <span>Endast provbank (dold för elever tills du frisläpper den)</span>
+              </label>
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadManualMarkdown}
                 disabled={!manualPrompt.trim()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
@@ -2001,6 +2034,7 @@ export default function TaskCreatorStudio({
               </button>
             </div>
           </div>
+        </div>
         </div>
       )}
 

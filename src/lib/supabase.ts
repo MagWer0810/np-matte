@@ -24,6 +24,7 @@ const EXAM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 interface SupabaseTaskRow {
   id: string;
   course?: CourseName;
+  is_exam_only?: boolean;
   data: MathTask;
   created_at?: string;
 }
@@ -87,10 +88,12 @@ export interface RemoteStudentSyncPayload {
 
 function mapRowToTask(row: SupabaseTaskRow): MathTask {
   const resolvedCourse = (row.course || row.data?.course || DEFAULT_COURSE) as CourseName;
+  const isExamOnly = Boolean(row.is_exam_only ?? row.data?.isExamOnly);
   return {
     ...row.data,
     id: row.id,
     course: resolvedCourse,
+    isExamOnly,
     source: 'supabase',
     createdAt: row.created_at,
   };
@@ -159,7 +162,9 @@ export async function verifyTeacherPin(teacherPin: string): Promise<void> {
         Prefer: 'return=minimal,resolution=merge-duplicates',
         'x-teacher-pin': pin,
       },
-      body: JSON.stringify([{ id: PIN_PROBE_ID, course: DEFAULT_COURSE, data: {} }]),
+      body: JSON.stringify([
+        { id: PIN_PROBE_ID, course: DEFAULT_COURSE, is_exam_only: true, data: {} },
+      ]),
     });
   } catch {
     throw new Error('Kunde inte ansluta till Supabase för att kontrollera koden.');
@@ -191,19 +196,25 @@ export async function verifyTeacherPin(teacherPin: string): Promise<void> {
   });
 }
 
-export async function fetchSharedTasks(): Promise<MathTask[]> {
+export async function fetchSharedTasks(teacherPin?: string): Promise<MathTask[]> {
   const allRows: SupabaseTaskRow[] = [];
   let offset = 0;
+  const trimmedPin = teacherPin?.trim() || '';
 
   while (true) {
+    const headers: Record<string, string> = {
+      apikey: SUPABASE_ANON_KEY,
+      Range: `${offset}-${offset + PAGE_SIZE - 1}`,
+    };
+    if (trimmedPin) {
+      headers['x-teacher-pin'] = trimmedPin;
+    }
+
     const res = await fetch(
-      `${TASKS_ENDPOINT}?select=id,course,data,created_at&order=created_at.desc`,
+      `${TASKS_ENDPOINT}?select=id,course,is_exam_only,data,created_at&order=created_at.desc`,
       {
         method: 'GET',
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Range: `${offset}-${offset + PAGE_SIZE - 1}`,
-        },
+        headers,
       }
     );
 
@@ -236,12 +247,15 @@ export async function insertSharedTasks(
 
   const payload = tasks.map((task) => {
     const resolvedCourse = task.course || DEFAULT_COURSE;
+    const isExamOnly = Boolean(task.isExamOnly);
     return {
       id: task.id,
       course: resolvedCourse,
+      is_exam_only: isExamOnly,
       data: {
         ...task,
         course: resolvedCourse,
+        isExamOnly,
         source: 'supabase',
       },
     };

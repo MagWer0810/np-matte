@@ -16,7 +16,9 @@ export function getCachedTasks(): MathTask[] {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map(normalizeTask) : [];
+    const list = Array.isArray(parsed) ? parsed.map(normalizeTask) : [];
+    const hasPin = Boolean(getStoredTeacherPin());
+    return hasPin ? list : list.filter((t) => !t.isExamOnly);
   } catch {
     return [];
   }
@@ -24,7 +26,9 @@ export function getCachedTasks(): MathTask[] {
 
 export function setCachedTasks(tasks: MathTask[]): void {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(tasks.map(normalizeTask)));
+    // Spara aldrig dolda provbanksuppgifter i webbläsarens lokala cache
+    const publicOnly = tasks.map(normalizeTask).filter((t) => !t.isExamOnly);
+    localStorage.setItem(CACHE_KEY, JSON.stringify(publicOnly));
   } catch {
     // Ignorera lagringsfel om kvot är full
   }
@@ -89,13 +93,16 @@ export function setStoredGeminiKey(key: string): void {
   }
 }
 
-export async function syncTasksFromCloud(): Promise<{
+export async function syncTasksFromCloud(teacherPin?: string): Promise<{
   tasks: MathTask[];
   online: boolean;
   error?: string;
 }> {
   try {
-    const cloudTasks = (await fetchSharedTasks()).map(normalizeTask);
+    const activePin = (teacherPin ?? getStoredTeacherPin()).trim();
+    const cloudTasks = (await fetchSharedTasks(activePin || undefined)).map(
+      normalizeTask
+    );
     setCachedTasks(cloudTasks);
     return { tasks: cloudTasks, online: true };
   } catch (err) {
@@ -113,7 +120,7 @@ export async function saveTasksToCloud(
   teacherPin: string
 ): Promise<MathTask[]> {
   await insertSharedTasks(newTasks.map(normalizeTask), teacherPin);
-  const updated = (await fetchSharedTasks()).map(normalizeTask);
+  const updated = (await fetchSharedTasks(teacherPin)).map(normalizeTask);
   setCachedTasks(updated);
   return updated;
 }
@@ -123,7 +130,7 @@ export async function removeTaskFromCloud(
   teacherPin: string
 ): Promise<MathTask[]> {
   await deleteSharedTask(id, teacherPin);
-  const updated = (await fetchSharedTasks()).map(normalizeTask);
+  const updated = (await fetchSharedTasks(teacherPin)).map(normalizeTask);
   setCachedTasks(updated);
   return updated;
 }
