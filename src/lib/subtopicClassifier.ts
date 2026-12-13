@@ -114,12 +114,24 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
     ],
   },
   'Matematik – fördjupning': {
+    Differentialekvationer: [
+      'Begrepp, uppställning & verifiering',
+      'Linjära differentialekvationer av första ordningen',
+      'Linjära differentialekvationer av andra ordningen',
+      'Digitala & numeriska lösningsmetoder',
+    ],
+    Differentialekvationer: [
+      'Begrepp, uppställning & verifiering',
+      'Linjära differentialekvationer av första ordningen',
+      'Linjära differentialekvationer av andra ordningen',
+      'Digitala & numeriska lösningsmetoder',
+    ],
     'Bevisföring och logik': [
       'Direkt, indirekt & motsägelsebevis',
       'Matematisk induktion',
     ],
     Talteori: [
-      'Delbarhet, primtal & Euklides algoritm',
+      'Talbaser, delbarhet & primtal',
       'Kongruensräkning',
     ],
     'Kombinatorik och mängdlära': [
@@ -134,6 +146,7 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
       'Produkt-, kvot- & kedjeregeln',
       'Differentialekvationer',
       'Bestämda integraler & areaberäkning',
+      'Matematisk modellering, programmering & historia',
     ],
   },
 };
@@ -629,6 +642,32 @@ function classifyTaskText(
   }
 
   // --- FÖRDJUPNING ---
+  if (topicLower === 'differentialekvationer') {
+    if (
+      isAllowed('Digitala & numeriska lösningsmetoder') &&
+      /\b(?:digital|numerisk|euler|eulers|riktningsfält|programmering|python|cas|geogebra)\b/.test(
+        text
+      )
+    ) {
+      return 'Digitala & numeriska lösningsmetoder';
+    }
+    if (
+      isAllowed('Linjära differentialekvationer av andra ordningen') &&
+      (/y''|\\frac\{d\^2|andra ordningen|karaktäristisk\s*ekvation/.test(text))
+    ) {
+      return 'Linjära differentialekvationer av andra ordningen';
+    }
+    if (
+      isAllowed('Linjära differentialekvationer av första ordningen') &&
+      (/\b(?:första ordningen|integrerande faktor|homogen|inhomogen|partikulärlösning|allmän lösning)\b/.test(
+        text
+      ) ||
+        /y'\s*[+=-]/.test(text))
+    ) {
+      return 'Linjära differentialekvationer av första ordningen';
+    }
+    return 'Begrepp, uppställning & verifiering';
+  }
   if (topicLower.includes('bevisföring')) {
     if (/\b(?:induktion|basfall)\b/.test(text)) return 'Matematisk induktion';
     return 'Direkt, indirekt & motsägelsebevis';

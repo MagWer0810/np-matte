@@ -97,6 +97,13 @@ function detectTopic(raw: string, course: CourseName = DEFAULT_COURSE): TopicAre
     return 'Algebra och polynom';
   }
 
+  if (
+    /differentialekvation|begynnelsevillkor|partikulärlösning|homogen|inhomogen|karaktäristisk\s*ekvation/i.test(
+      raw
+    )
+  ) {
+    return 'Differentialekvationer';
+  }
   if (/talföljd|rekursion|rekursiv|differensekvation|aritmetisk|geometrisk/i.test(raw)) {
     return 'Talföljder och rekursion';
   }
@@ -779,9 +786,17 @@ export function buildAiPromptTemplate(
   const courseDef =
     COURSE_CATALOG.find((c) => c.id === course) ?? COURSE_CATALOG[3];
   const sampleTopic = courseDef.topics[0]?.title ?? 'Algebra';
+  const topicsList = courseDef.topics
+    .map((t) => `- **${t.title}**: ${t.desc}`)
+    .join('\n');
 
   return `Skapa 5 NP-liknande uppgifter för kursen ${courseDef.id} (Skolverket Gy25).
 Använd Gy25-indelningen: Delprov A (utan digitala verktyg) och Delprov B (med digitala verktyg).
+
+Tillåtna ämnesområden och centralt innehåll för ${courseDef.id}:
+${topicsList}
+
+VIKTIGT OM KURS & ÄMNESOMRÅDE: Samtliga uppgifter ska tillhöra kursen "${courseDef.id}" och använda exakt ett av ovanstående ämnesområden i rubriken. Blanda INTE ihop kursen med andra matematikkurser.
 Använd exakt detta Markdown-format för varje uppgift (och använd $...$ eller $$...$$ runt all matematik).
 
 VIKTIGT OM FIGURER (GRAFER, INTEGRALOMRÅDEN, TRIANGLAR & ENHETSCIRKEL):

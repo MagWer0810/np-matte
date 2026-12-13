@@ -144,15 +144,19 @@ export const COURSE_CATALOG: CourseDefinition[] = [
     badge: 'Fördjupning',
     hasNationalExam: false,
     description:
-      'Bevisföring, talteori, kombinatorik, rekursion och fördjupad matematisk analys.',
+      'Differentialekvationer av första och andra ordningen, bevisföring, talteori, kombinatorik, rekursion och fördjupad analys.',
     topics: [
+      {
+        title: 'Differentialekvationer',
+        desc: 'Begrepp, uppställning, tolkning och verifiering, linjära differentialekvationer av första och andra ordningen för hand samt digitala metoder.',
+      },
       {
         title: 'Bevisföring och logik',
         desc: 'Direkt bevis, indirekt bevis, motsägelsebevis och matematisk induktion.',
       },
       {
         title: 'Talteori',
-        desc: 'Delbarhet, primtal, Euklides algoritm, diofantiska ekvationer och kongruensräkning.',
+        desc: 'Talbaser, delbarhet, primtal, Euklides algoritm, diofantiska ekvationer och kongruensräkning.',
       },
       {
         title: 'Kombinatorik och mängdlära',
@@ -164,7 +168,7 @@ export const COURSE_CATALOG: CourseDefinition[] = [
       },
       {
         title: 'Fördjupad analys',
-        desc: 'Fördjupade gränsvärden, derivator, integraler och vektorer/matriser.',
+        desc: 'Fördjupade problem med derivata och integraler, matematisk modellering, programmering och matematikens historia.',
       },
     ],
   },
