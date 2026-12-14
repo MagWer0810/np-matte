@@ -1247,6 +1247,10 @@ export default function BankView({
     () => sharedTasks.filter((t) => Boolean(t.isExamOnly)).length,
     [sharedTasks]
   );
+  const totalExamOnlyCount = useMemo(
+    () => searchablePool.filter((t) => Boolean(t.isExamOnly)).length,
+    [searchablePool]
+  );
   const studentVisibleCount = sharedTasks.length - examOnlyCount;
 
   const filteredTasks = useMemo(() => {
@@ -2144,6 +2148,31 @@ export default function BankView({
               <span className="font-medium">Felrapporter:</span>
               <span className="font-bold">{taskReports.length}</span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowOnlyExamTasksInBank(false);
+                setVisibilityFilter('EXAM_ONLY');
+                setVisibleLimit(25);
+                taskListSectionRef.current?.scrollIntoView({
+                  behavior: 'smooth',
+                });
+              }}
+              title="Visa uppgifterna i provbanken"
+              className="inline-flex items-center gap-2 rounded-xl border border-purple-200 bg-white px-3.5 py-2 text-xs transition hover:border-purple-300 hover:bg-purple-50/70"
+            >
+              <EyeOff className="h-3.5 w-3.5 text-purple-600" />
+              <span className="font-medium text-slate-600">
+                Provbanken totalt:
+              </span>
+              <span className="font-bold text-purple-900">
+                {totalExamOnlyCount} st
+              </span>
+              <span className="text-[11px] text-slate-500">
+                ({examOnlyCount} i {activeCourseDef.shortTitle})
+              </span>
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -4240,7 +4269,10 @@ export default function BankView({
                   }`}
                 >
                   <EyeOff className="h-3.5 w-3.5" />
-                  <span>Endast provbank · Dold ({examOnlyCount})</span>
+                  <span>
+                    Endast provbank · Dold ({examOnlyCount} i kursen ·{' '}
+                    {totalExamOnlyCount} totalt)
+                  </span>
                 </button>
               </div>
 
