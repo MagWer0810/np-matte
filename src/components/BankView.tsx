@@ -71,6 +71,8 @@ import {
 import {
   getStoredTeacherPin,
   setStoredTeacherPin,
+  getStoredTeacherAuth,
+  setStoredTeacherAuth,
   saveTasksToCloud,
   removeTaskFromCloud,
   getLegacyLocalTasks,
@@ -84,6 +86,11 @@ import {
   publishExamSet,
   fetchRecentExamSets,
   deleteExamSet,
+  fetchTeacherCodes,
+  createTeacherCode,
+  deleteTeacherCode,
+  type TeacherAuthInfo,
+  type TeacherCodeRecord,
   type SiteVisitStats,
   type TaskReport,
   type PublishedExamSet,
@@ -323,9 +330,28 @@ export default function BankView({
   const [teacherPin, setTeacherPin] = useState<string>(() =>
     getStoredTeacherPin()
   );
+  const [teacherAuth, setTeacherAuth] = useState<TeacherAuthInfo | null>(() =>
+    getStoredTeacherAuth()
+  );
   const [pinInput, setPinInput] = useState<string>(() => getStoredTeacherPin());
   const [verifyingPin, setVerifyingPin] = useState<boolean>(false);
   const isUnlocked = Boolean(teacherPin);
+  const isAdmin = teacherAuth?.role === 'admin';
+
+  // Adminpanel för personliga lärarkoder
+  const [teacherCodes, setTeacherCodes] = useState<TeacherCodeRecord[]>([]);
+  const [showTeacherCodesPanel, setShowTeacherCodesPanel] =
+    useState<boolean>(false);
+  const [newTeacherName, setNewTeacherName] = useState<string>('');
+  const [newTeacherCode, setNewTeacherCode] = useState<string>('');
+  const [creatingTeacherCode, setCreatingTeacherCode] =
+    useState<boolean>(false);
+  const [deletingTeacherCodeId, setDeletingTeacherCodeId] = useState<
+    string | null
+  >(null);
+  const [copiedTeacherCodeId, setCopiedTeacherCodeId] = useState<string | null>(
+    null
+  );
 
   const [targetCourse, setTargetCourse] = useState<CourseName>(activeCourse);
   const [importCalculatorMode, setImportCalculatorMode] = useState<
@@ -538,20 +564,29 @@ export default function BankView({
   useEffect(() => {
     const saved = getStoredTeacherPin();
     if (!saved) return;
-    verifyTeacherPin(saved).catch(() => {
-      setStoredTeacherPin('');
-      setTeacherPin('');
-      setPinInput('');
-    });
+    verifyTeacherPin(saved)
+      .then((auth) => {
+        setTeacherAuth(auth);
+        setStoredTeacherAuth(auth);
+      })
+      .catch(() => {
+        setStoredTeacherPin('');
+        setStoredTeacherAuth(null);
+        setTeacherPin('');
+        setTeacherAuth(null);
+        setPinInput('');
+      });
   }, []);
 
   useEffect(() => {
-    if (isUnlocked) {
+    if (!isUnlocked) return;
+    loadPublishedExamSets();
+    if (isAdmin) {
       loadVisitStats();
       loadTaskReports();
-      loadPublishedExamSets();
+      loadTeacherCodes();
     }
-  }, [isUnlocked]);
+  }, [isUnlocked, isAdmin]);
 
   const activeCourseDef = useMemo(
     () =>
@@ -893,17 +928,18 @@ export default function BankView({
           ? `Prov – ${builderCourseDef.shortTitle} (${getTopicDisplayLabel(builderCourse, builderTopic)})`
           : `Prov – ${builderCourseDef.shortTitle}`;
 
-      const created = await publishExamSet(
-        {
-          title: examSetTitle.trim() || defaultTitle,
-          course: builderCourse,
-          shortIds: examSetIds,
-          durationMinutes: examDurationMinutes,
-          calculatorMode: examCalcMode,
-          lockAnswers: true,
-        },
-        teacherPin
-      );
+          const created = await publishExamSet(
+            {
+              title: examSetTitle.trim() || defaultTitle,
+              course: builderCourse,
+              shortIds: examSetIds,
+              durationMinutes: examDurationMinutes,
+              calculatorMode: examCalcMode,
+              lockAnswers: true,
+              createdBy: teacherAuth?.teacherName,
+            },
+            teacherPin
+          );
       setPublishedExamResult(created);
       setPublishedExamSets((prev) => [
         created,
@@ -1657,6 +1693,77 @@ export default function BankView({
     }, 50);
   };
 
+  const loadTeacherCodes = async () => {
+    if (!teacherPin) return;
+    try {
+      const list = await fetchTeacherCodes(teacherPin);
+      setTeacherCodes(list);
+    } catch {
+      // Ignorera om inte admin
+    }
+  };
+
+  const handleGenerateRandomTeacherCode = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let out = '';
+    for (let i = 0; i < 6; i++) {
+      out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    setNewTeacherCode(out);
+  };
+
+  const handleCreateTeacherCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || !newTeacherName.trim() || !newTeacherCode.trim()) return;
+    setCreatingTeacherCode(true);
+    setErrorMsg('');
+    try {
+      const created = await createTeacherCode(
+        {
+          teacherName: newTeacherName,
+          code: newTeacherCode,
+          role: 'teacher',
+        },
+        teacherPin
+      );
+      setTeacherCodes((prev) => [...prev, created]);
+      setNewTeacherName('');
+      setNewTeacherCode('');
+      setStatusMsg(
+        `Skapade personlig lärarkod (${created.code}) för ${created.teacherName}.`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Kunde inte skapa lärarkod.'
+      );
+    } finally {
+      setCreatingTeacherCode(false);
+    }
+  };
+
+  const handleDeleteTeacherCode = async (id: string, name: string) => {
+    if (!isAdmin) return;
+    setDeletingTeacherCodeId(id);
+    setErrorMsg('');
+    try {
+      await deleteTeacherCode(id, teacherPin);
+      setTeacherCodes((prev) => prev.filter((item) => item.id !== id));
+      setStatusMsg(`Tog bort lärarkoden för ${name}.`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Kunde inte ta bort lärarkoden.'
+      );
+    } finally {
+      setDeletingTeacherCodeId(null);
+    }
+  };
+
+  const handleCopyTeacherCode = (id: string, code: string) => {
+    navigator.clipboard?.writeText(code);
+    setCopiedTeacherCodeId(id);
+    setTimeout(() => setCopiedTeacherCodeId(null), 2000);
+  };
+
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
     const candidate = pinInput.trim();
@@ -1666,20 +1773,26 @@ export default function BankView({
     setErrorMsg('');
     setStatusMsg('');
     try {
-      await verifyTeacherPin(candidate);
+      const auth = await verifyTeacherPin(candidate);
       setStoredTeacherPin(candidate);
+      setStoredTeacherAuth(auth);
       setTeacherPin(candidate);
+      setTeacherAuth(auth);
       await onSyncNow();
       setStatusMsg(
-        'Lärarläge upplåst. Provbank och övningsbank är nu inlästa från Supabase.'
+        auth.role === 'admin'
+          ? `Inloggad som admin (${auth.teacherName}). Full åtkomst till uppgiftsbank, provbyggare och lärarkoder.`
+          : `Inloggad som ${auth.teacherName}. Du har åtkomst till Provbyggaren.`
       );
     } catch (err) {
       setStoredTeacherPin('');
+      setStoredTeacherAuth(null);
       setTeacherPin('');
+      setTeacherAuth(null);
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : 'Fel lärarkod – kontrollera att koden matchar den du angav i Supabase.'
+          : 'Fel lärarkod – kontrollera att koden stämmer och är aktiv.'
       );
     } finally {
       setVerifyingPin(false);
@@ -1688,7 +1801,11 @@ export default function BankView({
 
   const handleLock = async () => {
     setStoredTeacherPin('');
+    setStoredTeacherAuth(null);
     setTeacherPin('');
+    setTeacherAuth(null);
+    setTeacherCodes([]);
+    setShowTeacherCodesPanel(false);
     setPinInput('');
     setStatusMsg('');
     setErrorMsg('');
@@ -2049,6 +2166,13 @@ export default function BankView({
       ? `t.ex. Prov – ${builderCourseDef.shortTitle} (${getTopicDisplayLabel(builderCourse, builderTopic)})`
       : `t.ex. Prov – ${builderCourseDef.shortTitle}`;
 
+      const visiblePublishedExamSets = isAdmin
+        ? publishedExamSets
+        : publishedExamSets.filter(
+            (item) =>
+              item.createdBy && item.createdBy === teacherAuth?.teacherName
+          );
+
       return (
         <div className="space-y-6">
           {/* Supabase-status & Lärarläge */}
@@ -2058,7 +2182,9 @@ export default function BankView({
             <div className="flex items-center gap-2">
               <Cloud className="h-5 w-5 text-indigo-600" />
               <h2 className="text-base font-bold text-indigo-950">
-                Delad uppgiftsbank (Supabase) – {activeCourseDef.shortTitle}
+                {isAdmin
+                  ? `Delad uppgiftsbank (Supabase) – ${activeCourseDef.shortTitle}`
+                  : 'Lärarläge · Provbyggaren'}
               </h2>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
@@ -2071,19 +2197,48 @@ export default function BankView({
               </span>
             </div>
             <p className="text-xs text-indigo-900/80">
-              {sharedTasks.length} uppgifter lagrade i{' '}
-              <strong>{activeCourseDef.id}</strong> (samt{' '}
-              {builtinCourseTasks.length} inbyggda mallar). De används
-              automatiskt i <strong>Träning</strong> och{' '}
-              <strong>Slutprov</strong>.
+              {isAdmin ? (
+                <>
+                  {sharedTasks.length} uppgifter lagrade i{' '}
+                  <strong>{activeCourseDef.id}</strong> (samt{' '}
+                  {builtinCourseTasks.length} inbyggda mallar). De används
+                  automatiskt i <strong>Träning</strong> och{' '}
+                  <strong>Slutprov</strong>.
+                </>
+              ) : (
+                <>
+                  Slumpa fram uppgifter per kurs, område, moment och E/C/A-nivå
+                  och publicera en provkod till dina elever.
+                </>
+              )}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800">
               <Unlock className="h-3.5 w-3.5" />
-              <span>Lärarläge aktivt</span>
+              <span>
+                {teacherAuth?.teacherName
+                  ? `${teacherAuth.teacherName} (${isAdmin ? 'Admin' : 'Lärare'})`
+                  : 'Lärarläge aktivt'}
+              </span>
             </span>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowTeacherCodesPanel((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  showTeacherCodesPanel
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-indigo-300 bg-white text-indigo-800 hover:bg-indigo-50'
+                }`}
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>Lärarkoder ({teacherCodes.length})</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleLock}
@@ -2096,9 +2251,12 @@ export default function BankView({
               type="button"
               onClick={() => {
                 onSyncNow();
-                loadVisitStats();
-                loadTaskReports();
                 loadPublishedExamSets();
+                if (isAdmin) {
+                  loadVisitStats();
+                  loadTaskReports();
+                  loadTeacherCodes();
+                }
               }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
             >
@@ -2108,6 +2266,125 @@ export default function BankView({
           </div>
         </div>
 
+        {/* Adminpanel för att tilldela och hantera kollegornas personliga koder */}
+        {isAdmin && showTeacherCodesPanel && (
+          <div className="mt-4 rounded-xl border border-indigo-200 bg-white p-4">
+            <div className="mb-3">
+              <h3 className="text-xs font-bold text-slate-900">
+                Personliga lärarkoder (ger åtkomst till Provbyggaren)
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Lärare med personlig kod kan bygga och slumpa prov samt skapa
+                provkoder, men kan inte lägga till, ändra eller bläddra i hela
+                uppgiftsbanken.
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleCreateTeacherCode}
+              className="mb-4 flex flex-wrap items-center gap-2"
+            >
+              <input
+                type="text"
+                value={newTeacherName}
+                onChange={(e) => setNewTeacherName(e.target.value)}
+                placeholder="Lärarens namn (t.ex. Anna Lind)"
+                className="min-w-[200px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              />
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={newTeacherCode}
+                  onChange={(e) => setNewTeacherCode(e.target.value)}
+                  placeholder="Personlig kod"
+                  className="w-36 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs font-semibold text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerateRandomTeacherCode}
+                  className="rounded-xl border border-slate-300 bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                >
+                  Slumpa
+                </button>
+              </div>
+              <button
+                type="submit"
+                disabled={
+                  creatingTeacherCode ||
+                  !newTeacherName.trim() ||
+                  !newTeacherCode.trim()
+                }
+                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {creatingTeacherCode ? 'Skapar...' : 'Lägg till lärarkod'}
+              </button>
+            </form>
+
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+              {teacherCodes.map((tc) => (
+                <div
+                  key={tc.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-slate-900">
+                      {tc.teacherName}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        tc.role === 'admin'
+                          ? 'bg-indigo-100 text-indigo-800'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {tc.role === 'admin' ? 'Admin' : 'Lärare'}
+                    </span>
+                    <span className="rounded bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-800">
+                      {tc.code}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleCopyTeacherCode(tc.id, tc.code)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      {copiedTeacherCodeId === tc.id ? (
+                        <>
+                          <Check className="h-3 w-3 text-emerald-600" />
+                          <span>Kopierad</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3 w-3" />
+                          <span>Kopiera kod</span>
+                        </>
+                      )}
+                    </button>
+
+                    {tc.role !== 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDeleteTeacherCode(tc.id, tc.teacherName)
+                        }
+                        disabled={deletingTeacherCodeId === tc.id}
+                        title="Ta bort lärarkod"
+                        className="rounded-lg p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {isAdmin && (
+          <>
         {/* Besöksstatistik, felrapporter & Täckningsmatris */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-indigo-200/70 pt-3.5">
           <div className="flex flex-wrap items-center gap-3">
@@ -2659,7 +2936,7 @@ export default function BankView({
           </div>
         )}
 
-        {legacyTasks.length > 0 && (
+{legacyTasks.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
             <span>
               Du har <strong>{legacyTasks.length} äldre lokala uppgifter</strong>{' '}
@@ -2675,6 +2952,8 @@ export default function BankView({
               <span>Flytta upp dem till Supabase</span>
             </button>
           </div>
+        )}
+          </>
         )}
 
         {statusMsg && (
@@ -2692,6 +2971,8 @@ export default function BankView({
         )}
       </div>
 
+      {isAdmin && (
+        <>
       {/* Uppgiftsstudio: Generera med AI, Skapa manuellt & Importera Markdown */}
       <div ref={creatorStudioSectionRef} className="no-print">
         <TaskCreatorStudio
@@ -3152,6 +3433,8 @@ export default function BankView({
             })}
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* Provbyggare, betygsmatris, delbar provkod & elevlänk */}
@@ -4019,15 +4302,19 @@ export default function BankView({
         )}
 
         {/* Lista över publicerade provkoder med återladdning & parallellprov */}
-        {publishedExamSets.length > 0 && (
+        {visiblePublishedExamSets.length > 0 && (
           <div className="mt-4 border-t border-slate-100 pt-4">
             <div className="mb-2 flex items-center gap-2 text-xs font-bold text-slate-800">
               <KeyRound className="h-3.5 w-3.5 text-indigo-600" />
-              <span>Publicerade provkoder ({publishedExamSets.length})</span>
+              <span>
+                {isAdmin
+                  ? `Publicerade provkoder (${visiblePublishedExamSets.length})`
+                  : `Dina publicerade provkoder (${visiblePublishedExamSets.length})`}
+              </span>
             </div>
 
             <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/60">
-              {publishedExamSets.map((item) => (
+              {visiblePublishedExamSets.map((item) => (
                 <div
                   key={item.code}
                   className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
@@ -4115,7 +4402,8 @@ export default function BankView({
         )}
       </div>
 
-      {/* Sök, snabbfilter för kvalitetsgranskning, batch-uppdatering & databasens uppgiftslista */}
+      {isAdmin && (
+      /* Sök, snabbfilter för kvalitetsgranskning, batch-uppdatering & databasens uppgiftslista */
       <div ref={taskListSectionRef} className="space-y-4">
         <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm no-print">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -4907,6 +5195,7 @@ export default function BankView({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

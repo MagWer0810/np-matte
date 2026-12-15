@@ -3,12 +3,14 @@ import {
   fetchSharedTasks,
   insertSharedTasks,
   deleteSharedTask,
+  type TeacherAuthInfo,
 } from './supabase';
 import { normalizeTask } from './taskParser';
 
 const CACHE_KEY = 'np_ma_shared_tasks_cache_v1';
 const LEGACY_LOCAL_KEY = 'np_ma_custom_tasks_v1';
 const PIN_SESSION_KEY = 'np_ma_teacher_pin_v1';
+const AUTH_SESSION_KEY = 'np_ma_teacher_auth_v1';
 const GEMINI_KEY_STORAGE = 'np_ma_gemini_api_key_v1';
 
 export function getCachedTasks(): MathTask[] {
@@ -67,6 +69,35 @@ export function setStoredTeacherPin(pin: string): void {
       sessionStorage.setItem(PIN_SESSION_KEY, pin.trim());
     } else {
       sessionStorage.removeItem(PIN_SESSION_KEY);
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
+    }
+  } catch {
+    // Ignorera
+  }
+}
+
+export function getStoredTeacherAuth(): TeacherAuthInfo | null {
+  try {
+    const raw = sessionStorage.getItem(AUTH_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<TeacherAuthInfo>;
+    if (!parsed || typeof parsed.teacherName !== 'string') return null;
+    return {
+      id: String(parsed.id || ''),
+      teacherName: parsed.teacherName,
+      role: parsed.role === 'admin' ? 'admin' : 'teacher',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredTeacherAuth(auth: TeacherAuthInfo | null): void {
+  try {
+    if (auth) {
+      sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(auth));
+    } else {
+      sessionStorage.removeItem(AUTH_SESSION_KEY);
     }
   } catch {
     // Ignorera
