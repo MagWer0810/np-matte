@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import katex from 'katex';
 import {
   Cloud,
   Lock,
@@ -325,6 +326,77 @@ function buildParallelTaskAiPrompt(
   ].join('\n');
 }
 
+class PreviewCardErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-rose-900">
+          <div className="font-bold">
+            Kunde inte rita ut förhandsgranskning av uppgiften:
+          </div>
+          <pre className="mt-1 whitespace-pre-wrap font-mono text-[11px]">
+            {this.state.error.message}
+          </pre>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function renderReportMath(text: string): React.ReactNode {
+  if (!text) return null;
+  const tokens = text.split(/(\$\$[\s\S]+?\$\$|\$(?:\\.|[^$\\\n])+?\$)/g);
+
+  return tokens.map((token, idx) => {
+    if (token.startsWith('$$') && token.endsWith('$$') && token.length > 4) {
+      try {
+        const html = katex.renderToString(token.slice(2, -2).trim(), {
+          displayMode: true,
+          throwOnError: false,
+        });
+        return (
+          <span
+            key={idx}
+            className="my-1 block overflow-x-auto"
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        );
+      } catch {
+        return <span key={idx}>{token}</span>;
+      }
+    }
+
+    if (token.startsWith('$') && token.endsWith('$') && token.length > 2) {
+      try {
+        const html = katex.renderToString(token.slice(1, -1).trim(), {
+          displayMode: false,
+          throwOnError: false,
+        });
+        return (
+          <span
+            key={idx}
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        );
+      } catch {
+        return <span key={idx}>{token}</span>;
+      }
+    }
+
+    return <React.Fragment key={idx}>{token}</React.Fragment>;
+  });
+}
+
 export default function BankView({
   sharedTasks,
   allTasks,
@@ -634,9 +706,26 @@ export default function BankView({
     [allTasks, sharedTasks]
   );
 
-  // Förbyggt sökindex så sökning inte kör regex/subtopic-klassning vid varje knapptryckning
+  // Instanser av alla inbyggda uppgiftsmallar (så även de går att söka fram vid felrapporter)
+  const builtinAllTasks = useMemo(
+    () => TASK_TEMPLATES.map((tpl) => tpl.generate()),
+    []
+  );
+
+  const builtinTaskIdSet = useMemo(
+    () => new Set(builtinAllTasks.map((t) => t.id)),
+    [builtinAllTasks]
+  );
+
+  // Förbyggt sökindex (databasuppgifter + inbyggda uppgiftsmallar)
   const searchableIndex = useMemo(() => {
-    return searchablePool.map((task) => {
+    const dbIds = new Set(searchablePool.map((t) => t.id));
+    const combinedPool = [
+      ...searchablePool,
+      ...builtinAllTasks.filter((t) => !dbIds.has(t.id)),
+    ];
+
+    return combinedPool.map((task) => {
       const shortId = formatTaskShortId(task).toLowerCase();
       const rawShortId = formatTaskShortId(task.id)
         .replace(/^#/, '')
@@ -658,14 +747,13 @@ export default function BankView({
 
       return { task, haystack };
     });
-  }, [searchablePool]);
+  }, [searchablePool, builtinAllTasks]);
 
   // Instanser av inbyggda uppgiftsmallar i vald kurs (för täckningsmatrisen)
-  const builtinCourseTasks = useMemo(() => {
-    return TASK_TEMPLATES.filter((tpl) => tpl.course === activeCourse).map(
-      (tpl) => tpl.generate()
-    );
-  }, [activeCourse]);
+  const builtinCourseTasks = useMemo(
+    () => builtinAllTasks.filter((t) => t.course === activeCourse),
+    [builtinAllTasks, activeCourse]
+  );
 
   // Kvalitetsstatistik för snabbfiltren i vald kurs
   const qualityCounts = useMemo(() => {
@@ -1160,12 +1248,73 @@ export default function BankView({
     setTimeout(() => setCopiedTrainingUrl(false), 2400);
   };
 
-  const handleInspectReportedTask = (shortId: string) => {
-    setShowOnlyExamTasksInBank(false);
-    setSearchQuery(shortId);
-    setQualityFilter('ALL');
-    setVisibleLimit(25);
-    taskListSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const handleInspectReportedTask = (rep: TaskReport) => {
+    const repAny = rep as TaskReport & {
+      task_id?: string;
+      task_prompt?: string | null;
+    };
+    const normShort = normalizeShortIdLookup(rep.short_id);
+    const suffixOnly = normShort.includes('-')
+      ? normShort.split('-').pop() || normShort
+      : normShort;
+    const normPrompt = repAny.task_prompt
+      ? normalizePromptKey(repAny.task_prompt)
+      : '';
+
+    const matchedEntry = searchableIndex.find(({ task }) => {
+      if (repAny.task_id && task.id === repAny.task_id) return true;
+      const taskShort = normalizeShortIdLookup(formatTaskShortId(task));
+      const taskIdShort = normalizeShortIdLookup(formatTaskShortId(task.id));
+      if (
+        taskShort === normShort ||
+        taskIdShort === normShort ||
+        (suffixOnly.length >= 4 &&
+          (taskShort.endsWith(suffixOnly) || taskIdShort.endsWith(suffixOnly)))
+      ) {
+        return true;
+      }
+      if (
+        normPrompt &&
+        normalizePromptKey(normalizeTask(task).prompt ?? '') === normPrompt
+      ) {
+        return true;
+      }
+      return false;
+    });
+
+    if (matchedEntry) {
+      setShowOnlyExamTasksInBank(false);
+      setVisibilityFilter('ALL');
+      setSearchQuery(formatTaskShortId(matchedEntry.task));
+      setQualityFilter('ALL');
+      setVisibleLimit(25);
+      taskListSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+
+    // Uppgiften finns inte i databasen (t.ex. slumpad mall eller borttagen uppgift)
+    if (repAny.task_prompt) {
+      setMarkdownInput(
+        [
+          `### Uppgift 1 | Delprov B | ${rep.topic} | Nivå E (1 E)`,
+          '',
+          repAny.task_prompt,
+          '',
+          rep.task_short_answer ? `Kortfacit: ${rep.task_short_answer}` : '',
+          'Lösning: ',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      );
+      setStatusMsg(
+        `Uppgift ${rep.short_id} var en dynamiskt genererad elevuppgift som inte låg sparad i databasen – uppgiftstexten laddades in i editorn nedan.`
+      );
+      creatorStudioSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      setErrorMsg(
+        `Uppgift ${rep.short_id} kommer från en äldre felrapport utan sparad frågetext och finns inte längre i databasen. Klicka på "Åtgärdad" för att rensa rapporten.`
+      );
+    }
   };
 
   const handleResolveReport = async (reportId: string) => {
@@ -1884,54 +2033,81 @@ export default function BankView({
       );
       return;
     }
-    if (parsed.length === 0) {
+    if (!Array.isArray(parsed) || parsed.length === 0) {
       setErrorMsg(
         'Kunde inte tolka några uppgifter. Kontrollera att varje uppgift har en ###-rubrik och innehåller Facit: eller Lösning:.'
       );
       return;
     }
 
-    const existingKeys = new Set(
-      searchablePool.map((t) => normalizePromptKey(normalizeTask(t).prompt))
-    );
+    try {
+      const existingKeys = new Set(
+        searchablePool.map((t) =>
+          normalizePromptKey(normalizeTask(t).prompt ?? '')
+        )
+      );
 
-    const previewItems: ImportPreviewItem[] = parsed.map((rawTask, idx) => {
-      const preparedTask: MathTask = {
-        ...rawTask,
-        course: rawTask.course || targetCourse,
-        ...(importCalculatorMode === 'allowed'
-          ? { calculatorAllowed: true }
-          : importCalculatorMode === 'forbidden'
-            ? { calculatorAllowed: false }
-            : {}),
-      };
+      const previewItems: ImportPreviewItem[] = parsed.map((rawTask, idx) => {
+        const normalized = normalizeTask({
+          ...rawTask,
+          id: rawTask.id?.trim() || `preview_${idx + 1}`,
+          course: rawTask.course || targetCourse,
+          prompt: rawTask.prompt ?? '',
+          points: rawTask.points ?? { e: 0, c: 0, a: 0 },
+        });
 
-      const promptKey = normalizePromptKey(normalizeTask(preparedTask).prompt);
-      const isDuplicate = existingKeys.has(promptKey);
-      existingKeys.add(promptKey);
+        const preparedTask: MathTask = {
+          ...normalized,
+          course: normalized.course || targetCourse,
+          ...(rawTask.isExamOnly ? { isExamOnly: true } : {}),
+          ...(importCalculatorMode === 'allowed'
+            ? { calculatorAllowed: true }
+            : importCalculatorMode === 'forbidden'
+              ? { calculatorAllowed: false }
+              : {}),
+        };
 
-      const formulaIssues = validateTaskFormulas(preparedTask);
+        const promptKey = normalizePromptKey(preparedTask.prompt ?? '');
+        const isDuplicate = existingKeys.has(promptKey);
+        existingKeys.add(promptKey);
 
-      return {
-        tempId: `${preparedTask.id || 'preview'}_${idx}_${Date.now()}`,
-        task: preparedTask,
-        isDuplicate,
-        formulaIssues,
-      };
-    });
+        const formulaIssues = validateTaskFormulas(preparedTask);
 
-    setImportPreviewItems(previewItems);
-    setSkipPreviewDuplicates(true);
-    setTimeout(() => {
-      importPreviewSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 60);
+        return {
+          tempId: `${preparedTask.id || 'preview'}_${idx}_${Date.now()}`,
+          task: preparedTask,
+          isDuplicate,
+          formulaIssues,
+        };
+      });
+
+      setImportPreviewItems(previewItems);
+      setSkipPreviewDuplicates(true);
+      setTimeout(() => {
+        importPreviewSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    } catch (err) {
+      setErrorMsg(
+        `Fel vid tolkning av .md-fil: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    }
   };
 
   const handlePreviewTextImport = () => {
     setErrorMsg('');
     setStatusMsg('');
-    const parsed = parseMarkdownTasks(markdownInput, targetCourse);
-    buildPreviewFromParsed(parsed);
+    try {
+      const parsed = parseMarkdownTasks(markdownInput, targetCourse);
+      buildPreviewFromParsed(parsed);
+    } catch (err) {
+      setErrorMsg(
+        `Kunde inte läsa Markdown-texten: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1939,11 +2115,20 @@ export default function BankView({
     if (!file) return;
     setErrorMsg('');
     setStatusMsg('');
-    const text = await file.text();
-    setMarkdownInput(text);
-    const parsed = parseMarkdownTasks(text, targetCourse);
-    buildPreviewFromParsed(parsed);
-    e.target.value = '';
+    try {
+      const text = await file.text();
+      setMarkdownInput(text);
+      const parsed = parseMarkdownTasks(text, targetCourse);
+      buildPreviewFromParsed(parsed);
+    } catch (err) {
+      setErrorMsg(
+        `Kunde inte importera filen "${file.name}": ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleUpdatePreviewTask = (
@@ -2649,52 +2834,93 @@ export default function BankView({
               </span>
             </div>
             <div className="divide-y divide-slate-100">
-              {taskReports.map((rep) => (
-                <div
-                  key={rep.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-2 text-xs"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-slate-800">
-                        {rep.short_id}
-                      </span>
-                      <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-rose-700">
-                        {rep.reason}
-                      </span>
-                      <span className="text-slate-500">
-                        {rep.course} · {rep.topic}
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        {new Date(rep.created_at).toLocaleDateString('sv-SE')}
-                      </span>
-                    </div>
-                    {rep.comment && (
-                      <p className="text-slate-700">”{rep.comment}”</p>
-                    )}
-                  </div>
+              {taskReports.map((rep) => {
+                const fallbackTask =
+                  !rep.task_prompt || !rep.task_short_answer
+                    ? [...searchablePool, ...builtinAllTasks].find(
+                        (t) =>
+                          normalizeShortIdLookup(formatTaskShortId(t)) ===
+                          normalizeShortIdLookup(rep.short_id)
+                      )
+                    : undefined;
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleInspectReportedTask(rep.short_id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100"
-                    >
-                      <Search className="h-3.5 w-3.5" />
-                      <span>Granska & redigera</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleResolveReport(rep.id)}
-                      disabled={resolvingReportId === rep.id}
-                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      <span>Åtgärdad</span>
-                    </button>
+                const rawPrompt = rep.task_prompt || fallbackTask?.prompt || '';
+                const cleanedPrompt = rawPrompt
+                  .replace(/```[\s\S]*?```/g, ' [Figur] ')
+                  .replace(/<svg\b[\s\S]*?<\/svg>/gi, ' [Figur] ')
+                  .trim();
+                const shortAnswer =
+                  rep.task_short_answer || fallbackTask?.shortAnswer || '';
+
+                return (
+                  <div
+                    key={rep.id}
+                    className="flex flex-wrap items-start justify-between gap-3 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-slate-800">
+                          {rep.short_id}
+                        </span>
+                        <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-rose-700">
+                          {rep.reason}
+                        </span>
+                        <span className="text-slate-500">
+                          {rep.course} · {rep.topic}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {new Date(rep.created_at).toLocaleDateString('sv-SE')}
+                        </span>
+                      </div>
+
+                      {rep.comment && (
+                        <p className="font-medium text-slate-800">
+                          ”{rep.comment}”
+                        </p>
+                      )}
+
+                      {(cleanedPrompt || shortAnswer) && (
+                        <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/90 p-2.5 text-xs text-slate-700">
+                          {cleanedPrompt && (
+                            <div className="whitespace-pre-line leading-relaxed">
+                              <span className="font-semibold text-slate-900">
+                                Uppgift:{' '}
+                              </span>
+                              {renderReportMath(cleanedPrompt)}
+                            </div>
+                          )}
+                          {shortAnswer && (
+                            <div className="text-emerald-900">
+                              <span className="font-semibold">Facit: </span>
+                              <span>{renderReportMath(shortAnswer)}</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleInspectReportedTask(rep)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-100"
+                      >
+                        <Search className="h-3.5 w-3.5" />
+                        <span>Granska & redigera</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleResolveReport(rep.id)}
+                        disabled={resolvingReportId === rep.id}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Åtgärdad</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -3507,7 +3733,9 @@ export default function BankView({
                   )}
 
                   {/* Renderad förhandsgranskning av uppgiften */}
-                  <TaskCard task={item.task} index={idx} showCourseBadge />
+                  <PreviewCardErrorBoundary>
+                    <TaskCard task={clean} index={idx} showCourseBadge />
+                  </PreviewCardErrorBoundary>
                 </div>
               );
             })}
@@ -5125,17 +5353,30 @@ export default function BankView({
           </div>
         )}
 
-        {displayedTasks.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-            {isSearching
-              ? `Inga uppgifter matchade "${trimmedSearch}".`
-              : `Inga uppgifter matchade det valda filtret under ${activeCourseDef.id}.`}
+{displayedTasks.length === 0 ? (
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
+            {isSearching ? (
+              <div className="space-y-1">
+                <p className="font-semibold text-slate-800">
+                  Inga uppgifter matchade ”{trimmedSearch}” i databasen eller
+                  bland de inbyggda uppgiftsmallarna.
+                </p>
+                <p className="text-xs text-slate-500">
+                  Om sökningen kommer från en felrapport har uppgiften redan
+                  tagits bort eller ersatts – du kan då klarmarkera rapporten
+                  med <strong>Åtgärdad</strong>.
+                </p>
+              </div>
+            ) : (
+              `Inga uppgifter matchade det valda filtret under ${activeCourseDef.id}.`
+            )}
           </div>
         ) : (
           <div className="space-y-4">
             {displayedTasks.map((task, idx) => {
               const sid = formatTaskShortId(task);
               const clean = normalizeTask(task);
+              const isBuiltin = builtinTaskIdSet.has(task.id);
               const isSelected = selectedIdSet.has(task.id);
               const inExam = isTaskInExamSet(task);
               const examPos = examPositionByTaskId.get(task.id);
@@ -5249,12 +5490,19 @@ export default function BankView({
                   </div>
 
                   <div className="print-task-wrapper print-clean-task">
+                    {isBuiltin && (
+                      <div className="border-x border-amber-200 bg-amber-50 px-4 py-1.5 text-xs font-medium text-amber-900 no-print">
+                        Inbyggd uppgiftsmall i koden (kan inte redigeras direkt
+                        här – klicka på <strong>Skapa AI-parallell</strong> om
+                        du vill skapa en redigerbar databasversion).
+                      </div>
+                    )}
                     <TaskCard
                       task={task}
                       index={idx}
-                      onDelete={handleDeleteCloudTask}
+                      onDelete={isBuiltin ? undefined : handleDeleteCloudTask}
                       deleting={deletingId === task.id}
-                      onEdit={handleEditTask}
+                      onEdit={isBuiltin ? undefined : handleEditTask}
                       showCourseBadge={true}
                       isInExamSet={inExam}
                       onToggleExamSet={handleToggleExamSet}
