@@ -140,7 +140,7 @@ async function fetchPublicBankSignature(): Promise<{
 } | null> {
   try {
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/tasks?select=id&is_exam_only=eq.false&order=created_at.desc&limit=1`,
+      `${SUPABASE_URL}/rest/v1/tasks?select=id&or=(is_exam_only.eq.false,is_exam_only.is.null)&order=created_at.desc&limit=1`,
       {
         method: 'GET',
         headers: {
