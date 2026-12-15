@@ -89,8 +89,10 @@ import {
   fetchTeacherCodes,
   createTeacherCode,
   deleteTeacherCode,
+  fetchTeacherLoginLogs,
   type TeacherAuthInfo,
   type TeacherCodeRecord,
+  type TeacherLoginLog,
   type SiteVisitStats,
   type TaskReport,
   type PublishedExamSet,
@@ -347,6 +349,9 @@ export default function BankView({
 
   // Adminpanel för personliga lärarkoder
   const [teacherCodes, setTeacherCodes] = useState<TeacherCodeRecord[]>([]);
+  const [teacherLoginLogs, setTeacherLoginLogs] = useState<TeacherLoginLog[]>(
+    []
+  );
   const [showTeacherCodesPanel, setShowTeacherCodesPanel] =
     useState<boolean>(false);
   const [newTeacherName, setNewTeacherName] = useState<string>('');
@@ -1719,6 +1724,12 @@ export default function BankView({
     } catch {
       // Ignorera om inte admin
     }
+    try {
+      const logs = await fetchTeacherLoginLogs(teacherPin, 25);
+      setTeacherLoginLogs(logs);
+    } catch {
+      // Ignorera om loggtabellen inte är skapad ännu
+    }
   };
 
   const handleGenerateRandomTeacherCode = () => {
@@ -2375,6 +2386,16 @@ export default function BankView({
                     <span className="rounded bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-800">
                       {tc.code}
                     </span>
+                    <span className="text-[11px] text-slate-500">
+                      {tc.lastLoginAt
+                        ? `Senast inne: ${new Date(
+                            tc.lastLoginAt
+                          ).toLocaleString('sv-SE', {
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })} (${tc.loginCount} ggr)`
+                        : 'Aldrig inloggad'}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -2413,6 +2434,32 @@ export default function BankView({
                 </div>
               ))}
             </div>
+
+            {teacherLoginLogs.length > 0 && (
+              <div className="mt-4 border-t border-slate-200 pt-3">
+                <h4 className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                  Senaste inloggningar
+                </h4>
+                <div className="max-h-40 space-y-1 overflow-y-auto text-xs text-slate-600">
+                  {teacherLoginLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-1.5"
+                    >
+                      <span className="font-medium text-slate-800">
+                        {log.teacherName}
+                      </span>
+                      <span className="text-slate-500">
+                        {new Date(log.loggedInAt).toLocaleString('sv-SE', {
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
