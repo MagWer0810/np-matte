@@ -18,6 +18,7 @@ const STUDENT_PROGRESS_GET_RPC = `${SUPABASE_URL}/rest/v1/rpc/get_student_progre
 const STUDENT_PROGRESS_UPSERT_RPC = `${SUPABASE_URL}/rest/v1/rpc/upsert_student_progress`;
 const VERIFY_TEACHER_CODE_RPC = `${SUPABASE_URL}/rest/v1/rpc/verify_teacher_code`;
 const TEACHER_CODES_ENDPOINT = `${SUPABASE_URL}/rest/v1/teacher_codes`;
+const TEACHER_LOGIN_LOGS_ENDPOINT = `${SUPABASE_URL}/rest/v1/teacher_login_logs`;
 const VISIT_SESSION_KEY = 'math_app_visit_counted';
 const PAGE_SIZE = 1000;
 const EXAM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -55,19 +56,26 @@ interface SupabaseTeacherCodeRow {
   code: string;
   role: string;
   active: boolean;
-  created_at?: string;
+  created_at: string;
+  last_login_at?: string | null;
+  login_count?: number | null;
 }
 
-export interface PublishedExamSet {
+export interface TeacherCodeRecord {
+  id: string;
+  teacherName: string;
   code: string;
-  title: string;
-  course: CourseName;
-  shortIds: string[];
-  durationMinutes: number;
-  calculatorMode: ExamCalculatorMode;
-  lockAnswers: boolean;
-  createdBy?: string;
-  createdAt?: string;
+  role: TeacherRole;
+  active: boolean;
+  createdAt: string;
+  lastLoginAt?: string | null;
+  loginCount: number;
+}
+
+export interface TeacherLoginLog {
+  id: string;
+  teacherName: string;
+  loggedInAt: string;
 }
 
 interface SupabaseExamSetRow {
@@ -225,7 +233,7 @@ export async function fetchTeacherCodes(
   adminPin: string
 ): Promise<TeacherCodeRecord[]> {
   const res = await fetch(
-    `${TEACHER_CODES_ENDPOINT}?select=id,teacher_name,code,role,active,created_at&order=created_at.asc`,
+    `${TEACHER_CODES_ENDPOINT}?select=id,teacher_name,code,role,active,created_at,last_login_at,login_count&order=created_at.asc`,
     {
       method: 'GET',
       headers: {
@@ -248,6 +256,39 @@ export async function fetchTeacherCodes(
         role: r.role === 'admin' ? 'admin' : 'teacher',
         active: Boolean(r.active),
         createdAt: r.created_at,
+        lastLoginAt: r.last_login_at ?? null,
+        loginCount: Number(r.login_count ?? 0),
+      }))
+    : [];
+}
+
+export async function fetchTeacherLoginLogs(
+  adminPin: string,
+  limit = 25
+): Promise<TeacherLoginLog[]> {
+  const res = await fetch(
+    `${TEACHER_LOGIN_LOGS_ENDPOINT}?select=id,teacher_name,logged_in_at&order=logged_in_at.desc&limit=${limit}`,
+    {
+      method: 'GET',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'x-teacher-pin': adminPin.trim(),
+      },
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error('Kunde inte hämta inloggningslogg.');
+  }
+
+  const rows: Array<{ id: string; teacher_name: string; logged_in_at: string }> =
+    await res.json();
+
+  return Array.isArray(rows)
+    ? rows.map((r) => ({
+        id: r.id,
+        teacherName: r.teacher_name,
+        loggedInAt: r.logged_in_at,
       }))
     : [];
 }
@@ -301,6 +342,8 @@ export async function createTeacherCode(
     role: created.role === 'admin' ? 'admin' : 'teacher',
     active: Boolean(created.active),
     createdAt: created.created_at,
+    lastLoginAt: created.last_login_at ?? null,
+    loginCount: Number(created.login_count ?? 0),
   };
 }
 

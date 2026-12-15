@@ -208,9 +208,16 @@ function buildParallelExamTitle(
   return `${trimmed} (B-prov)`;
 }
 
-function getInitialExamSet(): string[] {
+function getExamSetStorageKey(teacherId?: string): string | null {
+  const cleanId = (teacherId || '').trim();
+  return cleanId ? `${EXAM_SET_STORAGE_KEY}_${cleanId}` : null;
+}
+
+function getStoredExamSetForTeacher(teacherId?: string): string[] {
   try {
-    const raw = localStorage.getItem(EXAM_SET_STORAGE_KEY);
+    const key = getExamSetStorageKey(teacherId);
+    if (!key) return [];
+    const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -379,7 +386,9 @@ export default function BankView({
   );
 
   // Provbyggare, betygsmatris, delbar elevlänk & 6-ställig provkod
-  const [examSetIds, setExamSetIds] = useState<string[]>(getInitialExamSet);
+  const [examSetIds, setExamSetIds] = useState<string[]>(() =>
+    getStoredExamSetForTeacher(getStoredTeacherAuth()?.id)
+  );
   const [examSetTitle, setExamSetTitle] = useState('');
   const [lockSetAnswers, setLockSetAnswers] = useState(false);
   const [examDurationMinutes, setExamDurationMinutes] = useState<number>(90);
@@ -555,11 +564,18 @@ export default function BankView({
 
   useEffect(() => {
     try {
-      localStorage.setItem(EXAM_SET_STORAGE_KEY, JSON.stringify(examSetIds));
+      localStorage.removeItem(EXAM_SET_STORAGE_KEY);
+      const key = getExamSetStorageKey(teacherAuth?.id);
+      if (!key) return;
+      if (examSetIds.length > 0) {
+        localStorage.setItem(key, JSON.stringify(examSetIds));
+      } else {
+        localStorage.removeItem(key);
+      }
     } catch {
       // Ignorera lagringsfel
     }
-  }, [examSetIds]);
+  }, [examSetIds, teacherAuth?.id]);
 
   useEffect(() => {
     const saved = getStoredTeacherPin();
@@ -568,12 +584,14 @@ export default function BankView({
       .then((auth) => {
         setTeacherAuth(auth);
         setStoredTeacherAuth(auth);
+        setExamSetIds(getStoredExamSetForTeacher(auth.id));
       })
       .catch(() => {
         setStoredTeacherPin('');
         setStoredTeacherAuth(null);
         setTeacherPin('');
         setTeacherAuth(null);
+        setExamSetIds([]);
         setPinInput('');
       });
   }, []);
@@ -1778,6 +1796,12 @@ export default function BankView({
       setStoredTeacherAuth(auth);
       setTeacherPin(candidate);
       setTeacherAuth(auth);
+      setExamSetIds(getStoredExamSetForTeacher(auth.id));
+      setExamSetTitle('');
+      setPublishedExamResult(null);
+      setGradeOverrides({});
+      setRandomSetFeedback(null);
+      setExamBuilderNotice(null);
       await onSyncNow();
       setStatusMsg(
         auth.role === 'admin'
@@ -1806,6 +1830,15 @@ export default function BankView({
     setTeacherAuth(null);
     setTeacherCodes([]);
     setShowTeacherCodesPanel(false);
+    setExamSetIds([]);
+    setExamSetTitle('');
+    setPublishedExamResult(null);
+    setGradeOverrides({});
+    setRandomSetFeedback(null);
+    setExamBuilderNotice(null);
+    setExpandedExamTaskIds({});
+    setShowAllExamCardsInBuilder(false);
+    setShowOnlyExamTasksInBank(false);
     setPinInput('');
     setStatusMsg('');
     setErrorMsg('');
@@ -4330,6 +4363,11 @@ export default function BankView({
                       {item.course} · {item.shortIds.length} uppg. ·{' '}
                       {item.durationMinutes} min
                     </span>
+                    {isAdmin && item.createdBy && (
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                        {item.createdBy}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
