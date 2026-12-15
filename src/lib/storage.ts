@@ -1,5 +1,7 @@
 import type { MathTask } from '../types';
 import {
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY,
   fetchSharedTasks,
   insertSharedTasks,
   deleteSharedTask,
@@ -8,6 +10,8 @@ import {
 import { normalizeTask } from './taskParser';
 
 const CACHE_KEY = 'np_ma_shared_tasks_cache_v1';
+const CACHE_META_KEY = 'np_ma_shared_tasks_meta_v1';
+const STUDENT_CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 timmar
 const LEGACY_LOCAL_KEY = 'np_ma_custom_tasks_v1';
 const PIN_SESSION_KEY = 'np_ma_teacher_pin_v1';
 const AUTH_SESSION_KEY = 'np_ma_teacher_auth_v1';
@@ -124,20 +128,100 @@ export function setStoredGeminiKey(key: string): void {
   }
 }
 
+interface CacheMeta {
+  syncedAt: number;
+  totalCount: number;
+  latestId: string;
+}
+
+async function fetchPublicBankSignature(): Promise<{
+  totalCount: number;
+  latestId: string;
+} | null> {
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/tasks?select=id&is_exam_only=eq.false&order=created_at.desc&limit=1`,
+      {
+        method: 'GET',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Prefer: 'count=exact',
+        },
+      }
+    );
+    if (!res.ok) return null;
+
+    const rows: Array<{ id: string }> = await res.json();
+    const contentRange = res.headers.get('content-range') || '';
+    const totalStr = contentRange.split('/')[1];
+    const totalCount = Number(totalStr);
+
+    if (!Number.isFinite(totalCount)) return null;
+    return {
+      totalCount,
+      latestId: rows[0]?.id || '',
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function syncTasksFromCloud(teacherPin?: string): Promise<{
   tasks: MathTask[];
   online: boolean;
   error?: string;
 }> {
+  const activePin = (teacherPin ?? getStoredTeacherPin()).trim();
+  const cached = getCachedTasks();
+
+  // För elever (utan lärarkod): kontrollera först om cachen redan är aktuell
+  if (!activePin && cached.length > 0) {
+    try {
+      const rawMeta = localStorage.getItem(CACHE_META_KEY);
+      if (rawMeta) {
+        const meta = JSON.parse(rawMeta) as Partial<CacheMeta>;
+        const isFresh =
+          typeof meta.syncedAt === 'number' &&
+          Date.now() - meta.syncedAt < STUDENT_CACHE_TTL_MS;
+
+        if (isFresh) {
+          const sig = await fetchPublicBankSignature();
+          if (
+            sig &&
+            sig.totalCount === meta.totalCount &&
+            sig.latestId === meta.latestId
+          ) {
+            return { tasks: cached, online: true };
+          }
+        }
+      }
+    } catch {
+      // Fortsätt till full synk om cache-metadata inte kan läsas
+    }
+  }
+
   try {
-    const activePin = (teacherPin ?? getStoredTeacherPin()).trim();
     const cloudTasks = (await fetchSharedTasks(activePin || undefined)).map(
       normalizeTask
     );
     setCachedTasks(cloudTasks);
+
+    if (!activePin) {
+      const publicTasks = cloudTasks.filter((t) => !t.isExamOnly);
+      const meta: CacheMeta = {
+        syncedAt: Date.now(),
+        totalCount: publicTasks.length,
+        latestId: publicTasks[0]?.id || '',
+      };
+      try {
+        localStorage.setItem(CACHE_META_KEY, JSON.stringify(meta));
+      } catch {
+        // Ignorera lagringsfel
+      }
+    }
+
     return { tasks: cloudTasks, online: true };
   } catch (err) {
-    const cached = getCachedTasks();
     return {
       tasks: cached,
       online: false,
