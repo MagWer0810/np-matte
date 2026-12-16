@@ -519,7 +519,7 @@ export default function App() {
                   setTermCodeInput(e.target.value);
                   if (termCodeError) setTermCodeError('');
                 }}
-                placeholder="T.ex. LERUM26"
+                placeholder="Ange kod..."
                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm uppercase tracking-wider text-slate-900 shadow-2xs focus:border-indigo-500 focus:outline-none focus:ring-3 focus:ring-indigo-500/20"
               />
             </div>
