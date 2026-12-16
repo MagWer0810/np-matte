@@ -19,7 +19,7 @@ import {
   type MathTask,
 } from './types';
 import { getCachedTasks, syncTasksFromCloud } from './lib/storage';
-import { recordSiteVisit } from './lib/supabase';
+import { recordSiteVisit, verifyTermCode } from './lib/supabase';
 import {
   getAllTaskProgress,
   linkExistingStudyCode,
@@ -50,6 +50,36 @@ const GuideModal = lazy(() => import('./components/GuideModal'));
 type Tab = 'home' | 'training' | 'diagnos' | 'exam' | 'progress' | 'bank';
 
 const COURSE_STORAGE_KEY = 'np_ma_selected_course_v1';
+const TERM_ACCESS_STORAGE_KEY = 'np_ma_term_access_v1';
+const TERM_ACCESS_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 dagar
+
+function hasSavedTermAccess(): boolean {
+  try {
+    const raw = localStorage.getItem(TERM_ACCESS_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { verifiedAt?: number };
+    return (
+      typeof parsed.verifiedAt === 'number' &&
+      Date.now() - parsed.verifiedAt < TERM_ACCESS_TTL_MS
+    );
+  } catch {
+    return false;
+  }
+}
+
+function saveTermAccess(code: string): void {
+  try {
+    localStorage.setItem(
+      TERM_ACCESS_STORAGE_KEY,
+      JSON.stringify({
+        code: code.trim().toUpperCase(),
+        verifiedAt: Date.now(),
+      })
+    );
+  } catch {
+    // Ignorera lagringsfel
+  }
+}
 
 const STUDY_CODE_PARAM_KEYS = [
   'study',
@@ -198,8 +228,19 @@ export default function App() {
   const [activeSet, setActiveSet] = useState<SharedTaskSet | null>(
     getInitialTaskSet
   );
+  const [hasTermAccess, setHasTermAccess] = useState<boolean>(() =>
+    hasSavedTermAccess()
+  );
+  const [termCodeInput, setTermCodeInput] = useState('');
+  const [termCodeError, setTermCodeError] = useState('');
+  const [verifyingTermCode, setVerifyingTermCode] = useState(false);
 
   const isLockedStudentMode = Boolean(activeSet || dedicatedExamCode);
+  const bypassTermGate = Boolean(
+    dedicatedExamCode ||
+      new URLSearchParams(window.location.search).get('solData')
+  );
+  const isAppUnlocked = hasTermAccess || bypassTermGate;
 
   useEffect(() => {
     const syncProgress = () => setProgressMap(getAllTaskProgress());
@@ -210,6 +251,8 @@ export default function App() {
 
   // Synka elevens studiekod automatiskt vid start, QR-/URL-länk och när fliken/mobilen blir aktiv
   useEffect(() => {
+    if (!isAppUnlocked) return;
+
     if (initialUrlStudyCode) {
       linkExistingStudyCode(initialUrlStudyCode)
         .then(() => {
@@ -240,7 +283,7 @@ export default function App() {
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () =>
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [initialUrlStudyCode]);
+  }, [initialUrlStudyCode, isAppUnlocked]);
 
   const handleSelectCourse = (course: CourseName, targetTab?: Tab) => {
     setSelectedCourse(course);
@@ -258,15 +301,17 @@ export default function App() {
     }
   };
 
-  const handleSync = async () => {
+  const handleSync = async (forceRefresh = false) => {
     setSyncing(true);
-    const res = await syncTasksFromCloud();
+    const res = await syncTasksFromCloud(undefined, forceRefresh);
     setSharedTasks(res.tasks);
     setIsOnline(res.online);
     setSyncing(false);
   };
 
   useEffect(() => {
+    if (!isAppUnlocked) return;
+
     handleSync();
 
     if (initialTrainingPreset) {
@@ -284,13 +329,35 @@ export default function App() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isAppUnlocked]);
 
   useEffect(() => {
-    if (activeTab !== 'home' && !isLockedStudentMode) {
+    if (isAppUnlocked && activeTab !== 'home' && !isLockedStudentMode) {
       recordSiteVisit(selectedCourse);
     }
-  }, [activeTab, selectedCourse, isLockedStudentMode]);
+  }, [isAppUnlocked, activeTab, selectedCourse, isLockedStudentMode]);
+
+  const handleUnlockWithTermCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!termCodeInput.trim() || verifyingTermCode) return;
+
+    setVerifyingTermCode(true);
+    setTermCodeError('');
+    try {
+      await verifyTermCode(termCodeInput);
+      saveTermAccess(termCodeInput);
+      setHasTermAccess(true);
+      setTermCodeInput('');
+    } catch (err) {
+      setTermCodeError(
+        err instanceof Error
+          ? err.message
+          : 'Fel terminskod – kontrollera koden med din lärare.'
+      );
+    } finally {
+      setVerifyingTermCode(false);
+    }
+  };
 
   const currentCourseDef = useMemo(
     () =>
@@ -409,6 +476,80 @@ export default function App() {
     setQrParams({ solId: null, solData: null });
     setActiveTab('home');
   };
+
+  if (!isAppUnlocked) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4 text-slate-900">
+        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-md sm:p-8">
+          <div className="mb-5 flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-600 font-bold text-white shadow-sm">
+              Ma
+            </div>
+            <div>
+              <h1 className="text-lg font-bold text-slate-900">
+                Matematik – Gy25
+              </h1>
+              <p className="text-xs text-slate-500">
+                Övningsplattform · Magnus Werley
+              </p>
+            </div>
+          </div>
+
+          <div className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50/70 p-3.5 text-xs leading-relaxed text-indigo-950">
+            Sidan är avsedd för elever på skolan. Ange den{' '}
+            <strong>terminskod</strong> du fått av din lärare för att låsa upp
+            uppgifterna.
+          </div>
+
+          <form onSubmit={handleUnlockWithTermCode} className="space-y-3">
+            <div>
+              <label
+                htmlFor="term-code-input"
+                className="mb-1 block text-xs font-bold text-slate-700"
+              >
+                Terminskod
+              </label>
+              <input
+                id="term-code-input"
+                type="text"
+                autoComplete="off"
+                autoFocus
+                value={termCodeInput}
+                onChange={(e) => {
+                  setTermCodeInput(e.target.value);
+                  if (termCodeError) setTermCodeError('');
+                }}
+                placeholder="T.ex. LERUM26"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm uppercase tracking-wider text-slate-900 shadow-2xs focus:border-indigo-500 focus:outline-none focus:ring-3 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            {termCodeError && (
+              <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+                {termCodeError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={!termCodeInput.trim() || verifyingTermCode}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Lock className="h-4 w-4" />
+              <span>
+                {verifyingTermCode ? 'Kontrollerar kod...' : 'Öppna sidan'}
+              </span>
+            </button>
+          </form>
+
+          <p className="mt-4 text-center text-[11px] text-slate-400">
+            Koden sparas i din webbläsare i 30 dagar så att du slipper skriva in
+            den varje lektion.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
@@ -786,7 +927,7 @@ export default function App() {
                   allTasks={sharedTasks}
                   isOnline={isOnline}
                   onTasksUpdated={(updated) => setSharedTasks(updated)}
-                  onSyncNow={handleSync}
+                  onSyncNow={() => handleSync(true)}
                   course={selectedCourse}
                   onPreviewSet={(shortIds, title, lockAnswers, meta) =>
                     setActiveSet({

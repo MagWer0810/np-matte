@@ -17,6 +17,8 @@ const DELETE_REPORT_RPC = `${SUPABASE_URL}/rest/v1/rpc/delete_task_report`;
 const STUDENT_PROGRESS_GET_RPC = `${SUPABASE_URL}/rest/v1/rpc/get_student_progress`;
 const STUDENT_PROGRESS_UPSERT_RPC = `${SUPABASE_URL}/rest/v1/rpc/upsert_student_progress`;
 const VERIFY_TEACHER_CODE_RPC = `${SUPABASE_URL}/rest/v1/rpc/verify_teacher_code`;
+const VERIFY_TERM_CODE_RPC = `${SUPABASE_URL}/rest/v1/rpc/verify_term_code`;
+const FALLBACK_TERM_CODE = 'LERUM27';
 const TEACHER_CODES_ENDPOINT = `${SUPABASE_URL}/rest/v1/teacher_codes`;
 const TEACHER_LOGIN_LOGS_ENDPOINT = `${SUPABASE_URL}/rest/v1/teacher_login_logs`;
 const VISIT_SESSION_KEY = 'math_app_visit_counted';
@@ -234,6 +236,47 @@ export async function verifyTeacherPin(
     teacherName: String(data?.teacherName || 'Lärare'),
     role: data?.role === 'admin' ? 'admin' : 'teacher',
   };
+}
+
+export async function verifyTermCode(rawCode: string): Promise<boolean> {
+  const cleanCode = rawCode.trim().toUpperCase();
+  if (!cleanCode) {
+    throw new Error('Ange terminskoden du fått av din lärare.');
+  }
+
+  let matchedTermCode = false;
+
+  try {
+    const res = await fetch(VERIFY_TERM_CODE_RPC, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ p_code: cleanCode }),
+    });
+
+    if (res.ok) {
+      const result = await res.json();
+      matchedTermCode = result === true || result?.valid === true;
+    } else if (res.status === 404) {
+      matchedTermCode = cleanCode === FALLBACK_TERM_CODE.toUpperCase();
+    }
+  } catch {
+    matchedTermCode = cleanCode === FALLBACK_TERM_CODE.toUpperCase();
+  }
+
+  if (matchedTermCode) {
+    return true;
+  }
+
+  // Tillåt även att lärare låser upp med sin personliga lärarkod
+  try {
+    await verifyTeacherPin(rawCode.trim());
+    return true;
+  } catch {
+    throw new Error('Fel terminskod – kontrollera koden med din lärare.');
+  }
 }
 
 export async function fetchTeacherCodes(
@@ -464,6 +507,7 @@ export async function insertSharedTasks(
   }
 
   const rows: SupabaseTaskRow[] = await res.json();
+  clearSharedTasksCache();
   return rows.map(mapRowToTask);
 }
 
@@ -498,6 +542,7 @@ export async function deleteSharedTask(
       'Fel lärarkod – uppgiften togs inte bort. Kontrollera din lärarkod.'
     );
   }
+  clearSharedTasksCache();
 }
 
 export async function publishExamSet(
