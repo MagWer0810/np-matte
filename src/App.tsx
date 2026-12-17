@@ -968,10 +968,10 @@ export default function App() {
           </div>
         </div>
 
-        {/* Kursväljare för de 5 gymnasiekurserna */}
+        {/* Kursväljare för de 8 gymnasiekurserna */}
         {!isLockedStudentMode && (
           <div className="border-t border-white/15 bg-indigo-950/30">
-            <div className="mx-auto flex max-w-6xl items-center gap-1.5 overflow-x-auto px-4 py-2 sm:px-6">
+            <div className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden sm:px-6">
               <span className="mr-1 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-indigo-200">
                 Kurs:
               </span>
@@ -984,13 +984,14 @@ export default function App() {
                     key={course.id}
                     type="button"
                     onClick={() => handleSelectCourse(course.id)}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    title={course.id}
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                       isSelected
                         ? 'bg-white text-indigo-800 shadow-sm'
                         : 'text-indigo-100 hover:bg-white/15 hover:text-white'
                     }`}
                   >
-                    <span>{course.shortTitle}</span>
+                    <span>{course.badge}</span>
                     <span
                       className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
                         isSelected
