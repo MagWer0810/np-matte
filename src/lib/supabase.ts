@@ -479,7 +479,7 @@ export async function fetchSharedTasks(teacherPin?: string): Promise<MathTask[]>
     }
 
     const res = await fetch(
-      `${TASKS_ENDPOINT}?select=id,course,is_exam_only,data,created_at&order=created_at.desc`,
+      `${TASKS_ENDPOINT}?select=id,course,is_exam_only,data,created_at&order=created_at.desc,id.desc`,
       {
         method: 'GET',
         headers,
