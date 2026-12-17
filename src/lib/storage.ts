@@ -2,6 +2,7 @@ import type { MathTask } from '../types';
 import {
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
+  APP_SUBJECT,
   fetchSharedTasks,
   insertSharedTasks,
   deleteSharedTask,
@@ -168,10 +169,18 @@ export function getStoredTeacherAuth(): TeacherAuthInfo | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<TeacherAuthInfo>;
     if (!parsed || typeof parsed.teacherName !== 'string') return null;
+    const role = parsed.role === 'admin' ? 'admin' : 'teacher';
+    const subject =
+      role === 'admin' || parsed.subject === 'all'
+        ? 'all'
+        : parsed.subject === 'fy'
+          ? 'fy'
+          : APP_SUBJECT;
     return {
       id: String(parsed.id || ''),
       teacherName: parsed.teacherName,
-      role: parsed.role === 'admin' ? 'admin' : 'teacher',
+      role,
+      subject,
     };
   } catch {
     return null;
@@ -239,7 +248,7 @@ async function fetchPublicBankSignature(): Promise<{
 } | null> {
   try {
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/tasks?select=id&or=(is_exam_only.eq.false,is_exam_only.is.null)&order=created_at.desc,id.desc&limit=1`,
+      `${SUPABASE_URL}/rest/v1/tasks?select=id&subject=eq.${APP_SUBJECT}&or=(is_exam_only.eq.false,is_exam_only.is.null)&order=created_at.desc,id.desc&limit=1`,
       {
         method: 'GET',
         headers: {

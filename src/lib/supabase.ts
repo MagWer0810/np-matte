@@ -18,14 +18,42 @@ const STUDENT_PROGRESS_GET_RPC = `${SUPABASE_URL}/rest/v1/rpc/get_student_progre
 const STUDENT_PROGRESS_UPSERT_RPC = `${SUPABASE_URL}/rest/v1/rpc/upsert_student_progress`;
 const VERIFY_TEACHER_CODE_RPC = `${SUPABASE_URL}/rest/v1/rpc/verify_teacher_code`;
 const VERIFY_TERM_CODE_RPC = `${SUPABASE_URL}/rest/v1/rpc/verify_term_code`;
+export type AppSubject = 'ma' | 'fy';
+export type TeacherSubject = AppSubject | 'all';
+export const APP_SUBJECT: AppSubject = 'ma';
+
 const TEACHER_CODES_ENDPOINT = `${SUPABASE_URL}/rest/v1/teacher_codes`;
 const TEACHER_LOGIN_LOGS_ENDPOINT = `${SUPABASE_URL}/rest/v1/teacher_login_logs`;
+const TERM_CODES_ENDPOINT = `${SUPABASE_URL}/rest/v1/term_codes`;
+const TERM_CLASS_STORAGE_KEY = 'np_ma_term_class_v1';
 const VISIT_SESSION_KEY = 'math_app_visit_counted';
 const PAGE_SIZE = 1000;
 const EXAM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+export function getStoredTermClass(): string {
+  try {
+    return localStorage.getItem(TERM_CLASS_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredTermClass(className: string): void {
+  try {
+    const clean = className.trim().toUpperCase();
+    if (clean) {
+      localStorage.setItem(TERM_CLASS_STORAGE_KEY, clean);
+    } else {
+      localStorage.removeItem(TERM_CLASS_STORAGE_KEY);
+    }
+  } catch {
+    // Ignorera lagringsfel
+  }
+}
+
 interface SupabaseTaskRow {
   id: string;
+  subject?: AppSubject;
   course?: CourseName;
   is_exam_only?: boolean;
   data: MathTask;
@@ -40,6 +68,7 @@ export interface TeacherAuthInfo {
   id: string;
   teacherName: string;
   role: TeacherRole;
+  subject?: TeacherSubject;
 }
 
 interface SupabaseTeacherCodeRow {
@@ -47,6 +76,7 @@ interface SupabaseTeacherCodeRow {
   teacher_name: string;
   code: string;
   role: string;
+  subject?: string;
   active: boolean;
   created_at: string;
   last_login_at?: string | null;
@@ -58,10 +88,31 @@ export interface TeacherCodeRecord {
   teacherName: string;
   code: string;
   role: TeacherRole;
+  subject: TeacherSubject;
   active: boolean;
   createdAt: string;
   lastLoginAt?: string | null;
   loginCount: number;
+}
+
+interface SupabaseTermCodeRow {
+  id: string;
+  code: string;
+  subject: string;
+  class_name: string;
+  term: string;
+  active: boolean;
+  created_at: string;
+}
+
+export interface TermCodeRecord {
+  id: string;
+  code: string;
+  subject: AppSubject;
+  className: string;
+  term: string;
+  active: boolean;
+  createdAt: string;
 }
 
 export interface TeacherLoginLog {
@@ -100,10 +151,17 @@ export interface CourseVisitStat {
   todayVisits: number;
 }
 
+export interface ClassVisitStat {
+  className: string;
+  totalVisits: number;
+  todayVisits: number;
+}
+
 export interface SiteVisitStats {
   totalVisits: number;
   todayVisits: number;
   byCourse: CourseVisitStat[];
+  byClass?: ClassVisitStat[];
   unattributedVisits: number;
 }
 
@@ -208,7 +266,7 @@ export async function verifyTeacherPin(
         apikey: SUPABASE_ANON_KEY,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ p_code: pin }),
+      body: JSON.stringify({ p_code: pin, p_subject: APP_SUBJECT }),
     });
   } catch {
     throw new Error('Kunde inte ansluta till Supabase för att kontrollera koden.');
@@ -223,17 +281,27 @@ export async function verifyTeacherPin(
       errText.includes('Fel lärarkod')
     ) {
       throw new Error(
-        'Fel lärarkod – kontrollera att koden stämmer och är aktiv.'
+        'Fel lärarkod – kontrollera att koden stämmer, är aktiv och gäller för matematik.'
       );
     }
     throw new Error(`Kunde inte verifiera lärarkod (${res.status}): ${errText}`);
   }
 
   const data = await res.json();
+  const role: TeacherRole = data?.role === 'admin' ? 'admin' : 'teacher';
+  const rawSubject = data?.subject;
+  const subject: TeacherSubject =
+    role === 'admin' || rawSubject === 'all'
+      ? 'all'
+      : rawSubject === 'fy'
+        ? 'fy'
+        : 'ma';
+
   return {
     id: String(data?.id || ''),
     teacherName: String(data?.teacherName || 'Lärare'),
-    role: data?.role === 'admin' ? 'admin' : 'teacher',
+    role,
+    subject,
   };
 }
 
@@ -258,7 +326,7 @@ export async function verifyTermCode(rawCode: string): Promise<boolean> {
         apikey: SUPABASE_ANON_KEY,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ p_code: cleanCode }),
+      body: JSON.stringify({ p_code: cleanCode, p_subject: APP_SUBJECT }),
     });
   } catch {
     throw new Error(
@@ -284,18 +352,27 @@ export async function verifyTermCode(rawCode: string): Promise<boolean> {
     );
   }
 
+  if (result === true) {
+    setStoredTermClass('OKÄND');
+    return true;
+  }
+
   if (
-    result === true ||
-    (typeof result === 'object' &&
-      result !== null &&
-      (result as { valid?: boolean }).valid === true)
+    typeof result === 'object' &&
+    result !== null &&
+    (result as { valid?: boolean }).valid === true
   ) {
+    const className = (result as { className?: unknown }).className;
+    setStoredTermClass(
+      typeof className === 'string' && className.trim() ? className : 'OKÄND'
+    );
     return true;
   }
 
   // Tillåt även att lärare låser upp med sin personliga lärarkod
   try {
     await verifyTeacherPin(rawCode.trim());
+    setStoredTermClass('LÄRARE');
     return true;
   } catch (err) {
     if (
@@ -318,7 +395,7 @@ export async function fetchTeacherCodes(
   adminPin: string
 ): Promise<TeacherCodeRecord[]> {
   const res = await fetch(
-    `${TEACHER_CODES_ENDPOINT}?select=id,teacher_name,code,role,active,created_at,last_login_at,login_count&order=created_at.asc`,
+    `${TEACHER_CODES_ENDPOINT}?select=id,teacher_name,code,role,subject,active,created_at,last_login_at,login_count&order=created_at.asc`,
     {
       method: 'GET',
       headers: {
@@ -334,16 +411,26 @@ export async function fetchTeacherCodes(
 
   const rows: SupabaseTeacherCodeRow[] = await res.json();
   return Array.isArray(rows)
-    ? rows.map((r) => ({
-        id: r.id,
-        teacherName: r.teacher_name,
-        code: r.code,
-        role: r.role === 'admin' ? 'admin' : 'teacher',
-        active: Boolean(r.active),
-        createdAt: r.created_at,
-        lastLoginAt: r.last_login_at ?? null,
-        loginCount: Number(r.login_count ?? 0),
-      }))
+    ? rows.map((r) => {
+        const role: TeacherRole = r.role === 'admin' ? 'admin' : 'teacher';
+        const subject: TeacherSubject =
+          role === 'admin' || r.subject === 'all'
+            ? 'all'
+            : r.subject === 'fy'
+              ? 'fy'
+              : 'ma';
+        return {
+          id: r.id,
+          teacherName: r.teacher_name,
+          code: r.code,
+          role,
+          subject,
+          active: Boolean(r.active),
+          createdAt: r.created_at,
+          lastLoginAt: r.last_login_at ?? null,
+          loginCount: Number(r.login_count ?? 0),
+        };
+      })
     : [];
 }
 
@@ -383,6 +470,7 @@ export async function createTeacherCode(
     teacherName: string;
     code: string;
     role?: TeacherRole;
+    subject?: TeacherSubject;
   },
   adminPin: string
 ): Promise<TeacherCodeRecord> {
@@ -391,6 +479,14 @@ export async function createTeacherCode(
   if (!cleanName || !cleanCode) {
     throw new Error('Ange både lärarens namn och en personlig kod.');
   }
+
+  const role: TeacherRole = payload.role === 'admin' ? 'admin' : 'teacher';
+  const subject: TeacherSubject =
+    role === 'admin'
+      ? 'all'
+      : payload.subject === 'fy' || payload.subject === 'all'
+        ? payload.subject
+        : APP_SUBJECT;
 
   const res = await fetch(TEACHER_CODES_ENDPOINT, {
     method: 'POST',
@@ -404,7 +500,8 @@ export async function createTeacherCode(
       {
         teacher_name: cleanName,
         code: cleanCode,
-        role: payload.role === 'admin' ? 'admin' : 'teacher',
+        role,
+        subject,
         active: true,
       },
     ]),
@@ -420,11 +517,20 @@ export async function createTeacherCode(
 
   const rows: SupabaseTeacherCodeRow[] = await res.json();
   const created = rows[0];
+  const createdRole: TeacherRole = created.role === 'admin' ? 'admin' : 'teacher';
+  const createdSubject: TeacherSubject =
+    createdRole === 'admin' || created.subject === 'all'
+      ? 'all'
+      : created.subject === 'fy'
+        ? 'fy'
+        : 'ma';
+
   return {
     id: created.id,
     teacherName: created.teacher_name,
     code: created.code,
-    role: created.role === 'admin' ? 'admin' : 'teacher',
+    role: createdRole,
+    subject: createdSubject,
     active: Boolean(created.active),
     createdAt: created.created_at,
     lastLoginAt: created.last_login_at ?? null,
@@ -449,6 +555,139 @@ export async function deleteTeacherCode(
 
   if (!res.ok) {
     throw new Error('Kunde inte ta bort lärarkoden.');
+  }
+}
+export async function fetchTermCodes(
+  adminPin: string,
+  subject?: AppSubject
+): Promise<TermCodeRecord[]> {
+  const filter = subject ? `&subject=eq.${subject}` : '';
+  const res = await fetch(
+    `${TERM_CODES_ENDPOINT}?select=id,code,subject,class_name,term,active,created_at${filter}&order=subject.asc,class_name.asc,created_at.desc`,
+    {
+      method: 'GET',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'x-teacher-pin': adminPin.trim(),
+      },
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error('Kunde inte hämta terminskoder.');
+  }
+
+  const rows: SupabaseTermCodeRow[] = await res.json();
+  return Array.isArray(rows)
+    ? rows.map((r) => ({
+        id: r.id,
+        code: r.code,
+        subject: r.subject === 'fy' ? 'fy' : 'ma',
+        className: r.class_name,
+        term: r.term || '',
+        active: Boolean(r.active),
+        createdAt: r.created_at,
+      }))
+    : [];
+}
+
+export async function createTermCode(
+  payload: {
+    code: string;
+    subject: AppSubject;
+    className: string;
+    term?: string;
+  },
+  adminPin: string
+): Promise<TermCodeRecord> {
+  const cleanCode = payload.code.trim().toUpperCase();
+  const cleanClass = payload.className.trim().toUpperCase();
+  const cleanTerm = (payload.term || '').trim().toUpperCase();
+
+  if (cleanCode.length < 2 || !cleanClass) {
+    throw new Error('Ange en kod (minst 2 tecken) och ett klassnamn.');
+  }
+
+  const res = await fetch(TERM_CODES_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+      'x-teacher-pin': adminPin.trim(),
+    },
+    body: JSON.stringify([
+      {
+        code: cleanCode,
+        subject: payload.subject === 'fy' ? 'fy' : 'ma',
+        class_name: cleanClass,
+        term: cleanTerm,
+        active: true,
+      },
+    ]),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    if (res.status === 409 || errText.includes('duplicate')) {
+      throw new Error('Den terminskoden finns redan för valt ämne.');
+    }
+    throw new Error(`Kunde inte skapa terminskod (${res.status}): ${errText}`);
+  }
+
+  const rows: SupabaseTermCodeRow[] = await res.json();
+  const created = rows[0];
+  return {
+    id: created.id,
+    code: created.code,
+    subject: created.subject === 'fy' ? 'fy' : 'ma',
+    className: created.class_name,
+    term: created.term || '',
+    active: Boolean(created.active),
+    createdAt: created.created_at,
+  };
+}
+
+export async function setTermCodeActive(
+  id: string,
+  active: boolean,
+  adminPin: string
+): Promise<void> {
+  const res = await fetch(
+    `${TERM_CODES_ENDPOINT}?id=eq.${encodeURIComponent(id)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+        'x-teacher-pin': adminPin.trim(),
+      },
+      body: JSON.stringify({ active }),
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error('Kunde inte uppdatera terminskodens status.');
+  }
+}
+
+export async function deleteTermCode(
+  id: string,
+  adminPin: string
+): Promise<void> {
+  const res = await fetch(
+    `${TERM_CODES_ENDPOINT}?id=eq.${encodeURIComponent(id)}`,
+    {
+      method: 'DELETE',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'x-teacher-pin': adminPin.trim(),
+      },
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error('Kunde inte ta bort terminskoden.');
   }
 }
 
@@ -479,7 +718,7 @@ export async function fetchSharedTasks(teacherPin?: string): Promise<MathTask[]>
     }
 
     const res = await fetch(
-      `${TASKS_ENDPOINT}?select=id,course,is_exam_only,data,created_at&order=created_at.desc,id.desc`,
+      `${TASKS_ENDPOINT}?select=id,course,is_exam_only,data,created_at&subject=eq.${APP_SUBJECT}&order=created_at.desc,id.desc`,
       {
         method: 'GET',
         headers,
@@ -516,6 +755,7 @@ export async function insertSharedTasks(
     const isExamOnly = Boolean(task.isExamOnly);
     return {
       id: task.id,
+      subject: APP_SUBJECT,
       course: resolvedCourse,
       is_exam_only: isExamOnly,
       data: {
@@ -567,7 +807,7 @@ export async function deleteSharedTask(
   }
 
   const res = await fetch(
-    `${TASKS_ENDPOINT}?id=eq.${encodeURIComponent(id)}`,
+    `${TASKS_ENDPOINT}?id=eq.${encodeURIComponent(id)}&subject=eq.${APP_SUBJECT}`,
     {
       method: 'DELETE',
       headers: {
@@ -624,6 +864,7 @@ export async function publishExamSet(
       body: JSON.stringify([
         {
           code,
+          subject: APP_SUBJECT,
           title: payload.title.trim(),
           course: payload.course,
           short_ids: payload.shortIds,
@@ -674,7 +915,7 @@ export async function fetchExamSetByCode(
   if (!cleanCode) return null;
 
   const res = await fetch(
-    `${EXAM_SETS_ENDPOINT}?code=eq.${encodeURIComponent(cleanCode)}&select=*`,
+    `${EXAM_SETS_ENDPOINT}?code=eq.${encodeURIComponent(cleanCode)}&subject=eq.${APP_SUBJECT}&select=*`,
     {
       method: 'GET',
       headers: {
@@ -703,7 +944,7 @@ export async function fetchExamSetByCode(
 
 export async function fetchRecentExamSets(): Promise<PublishedExamSet[]> {
   const res = await fetch(
-    `${EXAM_SETS_ENDPOINT}?select=*&order=created_at.desc&limit=20`,
+    `${EXAM_SETS_ENDPOINT}?subject=eq.${APP_SUBJECT}&select=*&order=created_at.desc&limit=20`,
     {
       method: 'GET',
       headers: {
@@ -729,7 +970,7 @@ export async function deleteExamSet(
   }
 
   const res = await fetch(
-    `${EXAM_SETS_ENDPOINT}?code=eq.${encodeURIComponent(code.trim().toUpperCase())}`,
+    `${EXAM_SETS_ENDPOINT}?code=eq.${encodeURIComponent(code.trim().toUpperCase())}&subject=eq.${APP_SUBJECT}`,
     {
       method: 'DELETE',
       headers: {
@@ -764,7 +1005,11 @@ export async function recordSiteVisit(course?: CourseName): Promise<void> {
         apikey: SUPABASE_ANON_KEY,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ p_course: resolvedCourse }),
+      body: JSON.stringify({
+        p_course: resolvedCourse,
+        p_subject: APP_SUBJECT,
+        p_class_name: getStoredTermClass() || 'OKÄND',
+      }),
     });
 
     if (res.ok && typeof window !== 'undefined') {
@@ -776,19 +1021,26 @@ export async function recordSiteVisit(course?: CourseName): Promise<void> {
 }
 
 export async function fetchSiteVisitStats(): Promise<SiteVisitStats> {
-  const res = await fetch(`${VISITS_ENDPOINT}?select=visit_date,course,visits`, {
-    method: 'GET',
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-    },
-  });
+  const res = await fetch(
+    `${VISITS_ENDPOINT}?select=visit_date,course,class_name,visits&subject=eq.${APP_SUBJECT}`,
+    {
+      method: 'GET',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+      },
+    }
+  );
 
   if (!res.ok) {
     throw new Error('Kunde inte hämta besöksstatistik.');
   }
 
-  const rows: Array<{ visit_date: string; course?: string; visits: number }> =
-    await res.json();
+  const rows: Array<{
+    visit_date: string;
+    course?: string;
+    class_name?: string;
+    visits: number;
+  }> = await res.json();
   const todayUtc = new Date().toISOString().slice(0, 10);
 
   let totalVisits = 0;
@@ -796,6 +1048,10 @@ export async function fetchSiteVisitStats(): Promise<SiteVisitStats> {
   let unattributedVisits = 0;
 
   const courseTotals = new Map<
+    string,
+    { totalVisits: number; todayVisits: number }
+  >();
+  const classTotals = new Map<
     string,
     { totalVisits: number; todayVisits: number }
   >();
@@ -824,6 +1080,17 @@ export async function fetchSiteVisitStats(): Promise<SiteVisitStats> {
       }
       courseTotals.set(courseKey, existing);
     }
+
+    const classKey = (row.class_name || 'OKÄND').trim().toUpperCase() || 'OKÄND';
+    const existingClass = classTotals.get(classKey) ?? {
+      totalVisits: 0,
+      todayVisits: 0,
+    };
+    existingClass.totalVisits += count;
+    if (row.visit_date === todayUtc) {
+      existingClass.todayVisits += count;
+    }
+    classTotals.set(classKey, existingClass);
   }
 
   const byCourse: CourseVisitStat[] = Array.from(courseTotals.entries())
@@ -836,7 +1103,20 @@ export async function fetchSiteVisitStats(): Promise<SiteVisitStats> {
       (a, b) => b.totalVisits - a.totalVisits || b.todayVisits - a.todayVisits
     );
 
-  return { totalVisits, todayVisits, byCourse, unattributedVisits };
+  const byClass: ClassVisitStat[] = Array.from(classTotals.entries())
+    .map(([className, stats]) => ({
+      className,
+      totalVisits: stats.totalVisits,
+      todayVisits: stats.todayVisits,
+    }))
+    .sort(
+      (a, b) =>
+        b.totalVisits - a.totalVisits ||
+        b.todayVisits - a.todayVisits ||
+        a.className.localeCompare(b.className, 'sv')
+    );
+
+  return { totalVisits, todayVisits, byCourse, byClass, unattributedVisits };
 }
 
 const REPORT_SNAPSHOT_MARKER = '\n---UPPGIFT---\n';
@@ -884,6 +1164,7 @@ export async function submitTaskReport(payload: {
     },
     body: JSON.stringify([
       {
+        subject: APP_SUBJECT,
         task_id: payload.taskId,
         short_id: payload.shortId,
         course: payload.course,
@@ -901,7 +1182,7 @@ export async function submitTaskReport(payload: {
 
 export async function fetchTaskReports(): Promise<TaskReport[]> {
   const res = await fetch(
-    `${REPORTS_ENDPOINT}?select=id,task_id,short_id,course,topic,reason,comment,created_at&order=created_at.desc`,
+    `${REPORTS_ENDPOINT}?select=id,task_id,short_id,course,topic,reason,comment,created_at&subject=eq.${APP_SUBJECT}&order=created_at.desc`,
     {
       method: 'GET',
       headers: {
@@ -973,7 +1254,7 @@ export async function fetchRemoteStudentProgress(
       apikey: SUPABASE_ANON_KEY,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ p_code: studyCode }),
+    body: JSON.stringify({ p_code: studyCode, p_subject: APP_SUBJECT }),
   });
 
   if (!res.ok) {
@@ -1049,6 +1330,7 @@ export async function saveRemoteStudentProgress(
     body: JSON.stringify({
       p_code: studyCode,
       p_progress: serialized,
+      p_subject: APP_SUBJECT,
     }),
   });
 
