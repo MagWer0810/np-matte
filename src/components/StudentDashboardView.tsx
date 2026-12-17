@@ -26,6 +26,7 @@ import {
   COURSE_CATALOG,
   DEFAULT_COURSE,
   getTopicDisplayLabel,
+  taskMatchesCourse,
   type CourseName,
   type MathTask,
 } from '../types';
@@ -526,8 +527,11 @@ export default function StudentDashboardView({
   // Översikt för alla 5 kurser
   const allCoursesSummary = useMemo(() => {
     return COURSE_CATALOG.map((c) => {
-      const tasksInCourse = allTasks.filter(
-        (t) => (t.course || DEFAULT_COURSE) === c.id
+      const tasksInCourse = allTasks.filter((t) =>
+        taskMatchesCourse(
+          { course: t.course || DEFAULT_COURSE, extraCourses: t.extraCourses },
+          c.id
+        )
       );
       const done = tasksInCourse.filter(
         (t) => progressMap[t.id] === 'done'
@@ -1531,7 +1535,10 @@ export default function StudentDashboardView({
                     <button
                       type="button"
                       onClick={() => {
-                        if (task.course && task.course !== activeCourse) {
+                        if (
+                          task.course &&
+                          !taskMatchesCourse(task, activeCourse)
+                        ) {
                           onSelectCourse(task.course);
                         }
                         onPracticeTopic(task.topic);

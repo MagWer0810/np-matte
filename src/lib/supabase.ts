@@ -55,6 +55,7 @@ interface SupabaseTaskRow {
   id: string;
   subject?: AppSubject;
   course?: CourseName;
+  extra_courses?: CourseName[];
   is_exam_only?: boolean;
   data: MathTask;
   created_at?: string;
@@ -189,13 +190,33 @@ export interface RemoteStudentSyncPayload {
   examHistory?: unknown[];
 }
 
+function normalizeExtraCourses(
+  raw: unknown,
+  primaryCourse: CourseName
+): CourseName[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw.filter(
+        (c): c is CourseName =>
+          typeof c === 'string' && c.trim().length > 0 && c !== primaryCourse
+      )
+    )
+  );
+}
+
 function mapRowToTask(row: SupabaseTaskRow): MathTask {
   const resolvedCourse = (row.course || row.data?.course || DEFAULT_COURSE) as CourseName;
+  const extraCourses = normalizeExtraCourses(
+    Array.isArray(row.extra_courses) ? row.extra_courses : row.data?.extraCourses,
+    resolvedCourse
+  );
   const isExamOnly = Boolean(row.is_exam_only ?? row.data?.isExamOnly);
   return {
     ...row.data,
     id: row.id,
     course: resolvedCourse,
+    extraCourses,
     isExamOnly,
     source: 'supabase',
     createdAt: row.created_at,
@@ -710,7 +731,15 @@ export async function fetchSharedTasks(
   const allRows: SupabaseTaskRow[] = [];
   let offset = 0;
   const trimmedPin = teacherPin?.trim() || '';
-  const courseFilter = course ? `&course=eq.${encodeURIComponent(course)}` : '';
+  const courseFilter = course
+    ? (() => {
+        const escapeOr = (v: string) =>
+          v.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+        const quotedCourse = `"${escapeOr(course)}"`;
+        const arrayLiteral = `"${escapeOr(`{${quotedCourse}}`)}"`;
+        return `&or=${encodeURIComponent(`(course.eq.${quotedCourse},extra_courses.cs.${arrayLiteral})`)}`;
+      })()
+    : '';
 
   while (true) {
     const headers: Record<string, string> = {
@@ -722,7 +751,7 @@ export async function fetchSharedTasks(
     }
 
     const res = await fetch(
-      `${TASKS_ENDPOINT}?select=id,course,is_exam_only,data,created_at&subject=eq.${APP_SUBJECT}${courseFilter}&order=created_at.desc,id.desc`,
+      `${TASKS_ENDPOINT}?select=id,course,extra_courses,is_exam_only,data,created_at&subject=eq.${APP_SUBJECT}${courseFilter}&order=created_at.desc,id.desc`,
       {
         method: 'GET',
         headers,
@@ -756,15 +785,18 @@ export async function insertSharedTasks(
 
   const payload = tasks.map((task) => {
     const resolvedCourse = task.course || DEFAULT_COURSE;
+    const extraCourses = normalizeExtraCourses(task.extraCourses, resolvedCourse);
     const isExamOnly = Boolean(task.isExamOnly);
     return {
       id: task.id,
       subject: APP_SUBJECT,
       course: resolvedCourse,
+      extra_courses: extraCourses,
       is_exam_only: isExamOnly,
       data: {
         ...task,
         course: resolvedCourse,
+        extraCourses,
         isExamOnly,
         source: 'supabase',
       },

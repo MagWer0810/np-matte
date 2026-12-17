@@ -51,6 +51,7 @@ import {
   getTopicDisplayLabel,
   isCalculatorAllowed,
   normalizeExamPart,
+  taskMatchesCourse,
   type CourseName,
   type ExamPart,
   type MathTask,
@@ -570,6 +571,12 @@ export default function BankView({
   const [batchVisibility, setBatchVisibility] = useState<
     'NO_CHANGE' | 'EXAM_ONLY' | 'STUDENT_VISIBLE'
   >('NO_CHANGE');
+  const [batchExtraCourseAction, setBatchExtraCourseAction] = useState<
+    'NO_CHANGE' | 'ADD' | 'REMOVE'
+  >('NO_CHANGE');
+  const [batchExtraCourseTarget, setBatchExtraCourseTarget] = useState<
+    CourseName | ''
+  >('');
   const [batchSaving, setBatchSaving] = useState<boolean>(false);
 
   // Täckningsmatris (E/C/A-luckanalys)
@@ -662,6 +669,8 @@ export default function BankView({
     setBatchSubtopic('NO_CHANGE');
     setBatchCustomSubtopic('');
     setBatchVisibility('NO_CHANGE');
+    setBatchExtraCourseAction('NO_CHANGE');
+    setBatchExtraCourseTarget('');
     setVisibleLimit(25);
     setRandomSetFeedback(null);
     setDuplicateResult(null);
@@ -778,6 +787,7 @@ export default function BankView({
         (task.topic ?? '').toLowerCase(),
         getTaskSubtopic(task).toLowerCase(),
         (task.course ?? '').toLowerCase(),
+        ...(task.extraCourses ?? []).map((c) => c.toLowerCase()),
       ].join('\n');
 
       return { task, haystack };
@@ -874,8 +884,14 @@ export default function BankView({
   // ==========================================================================
 
   const builderCourseTasks = useMemo(() => {
-    return searchablePool.filter(
-      (t) => (t.course || DEFAULT_COURSE) === builderCourse
+    return searchablePool.filter((t) =>
+      taskMatchesCourse(
+        {
+          course: t.course || DEFAULT_COURSE,
+          extraCourses: t.extraCourses,
+        },
+        builderCourse
+      )
     );
   }, [searchablePool, builderCourse]);
 
@@ -1180,7 +1196,7 @@ export default function BankView({
       }
 
       const cleanOrig = normalizeTask(origTask);
-      const origCourse = origTask.course || item.course || activeCourse;
+      const origCourse = item.course || origTask.course || activeCourse;
       const origSubtopic = getTaskSubtopic(origTask);
       const origLevel = cleanOrig.level;
       const origPart = normalizeExamPart(origTask.part);
@@ -1194,7 +1210,13 @@ export default function BankView({
       // Prioritet 1: Samma kurs, samma moment, samma E/C/A-nivå och samma delprov
       const exactCourseAndPart = unusedCandidates.filter(
         (cand) =>
-          (cand.course || DEFAULT_COURSE) === origCourse &&
+          taskMatchesCourse(
+            {
+              course: cand.course || DEFAULT_COURSE,
+              extraCourses: cand.extraCourses,
+            },
+            origCourse
+          ) &&
           getTaskSubtopic(cand) === origSubtopic &&
           normalizeTask(cand).level === origLevel &&
           normalizeExamPart(cand.part) === origPart
@@ -1206,7 +1228,13 @@ export default function BankView({
           ? exactCourseAndPart
           : unusedCandidates.filter(
               (cand) =>
-                (cand.course || DEFAULT_COURSE) === origCourse &&
+                taskMatchesCourse(
+                  {
+                    course: cand.course || DEFAULT_COURSE,
+                    extraCourses: cand.extraCourses,
+                  },
+                  origCourse
+                ) &&
                 getTaskSubtopic(cand) === origSubtopic &&
                 normalizeTask(cand).level === origLevel
             );
@@ -1752,8 +1780,13 @@ export default function BankView({
     if (batchTopic === 'NO_CHANGE') return [];
     const matchingInCourse = searchablePool.filter(
       (t) =>
-        (t.course || DEFAULT_COURSE) === effectiveBatchCourse &&
-        t.topic === batchTopic
+        taskMatchesCourse(
+          {
+            course: t.course || DEFAULT_COURSE,
+            extraCourses: t.extraCourses,
+          },
+          effectiveBatchCourse
+        ) && t.topic === batchTopic
     );
     return getSubtopicsForTopic(
       batchTopic,
@@ -1768,7 +1801,9 @@ export default function BankView({
     batchTopic !== 'NO_CHANGE' ||
     batchSubtopic !== 'NO_CHANGE' ||
     batchCustomSubtopic.trim().length > 0 ||
-    batchVisibility !== 'NO_CHANGE';
+    batchVisibility !== 'NO_CHANGE' ||
+    (batchExtraCourseAction !== 'NO_CHANGE' &&
+      Boolean(batchExtraCourseTarget));
 
   const handleApplyBatchUpdate = async () => {
     if (!isUnlocked || selectedTaskIds.length === 0 || !hasBatchChanges) return;
@@ -1802,37 +1837,66 @@ export default function BankView({
             ? false
             : orig.isExamOnly;
 
-      const updated: MathTask = {
-        ...orig,
-        course: nextCourse,
-        part: nextPart,
-        topic: nextTopic,
-        isExamOnly: Boolean(nextExamOnly),
-        ...(nextSubtopic ? { subtopic: nextSubtopic } : {}),
-        ...(batchPart === 'Delprov A'
-          ? { calculatorAllowed: false }
-          : batchPart === 'Delprov B'
-            ? { calculatorAllowed: true }
-            : {}),
-      };
-      tasksToUpdate.push(updated);
-    }
-
-    if (tasksToUpdate.length === 0) return;
-
-    setBatchSaving(true);
-    setErrorMsg('');
-    setStatusMsg('');
-    try {
-      const updatedAll = await saveTasksToCloud(tasksToUpdate, teacherPin);
-      onTasksUpdated(updatedAll);
-      setSelectedTaskIds([]);
-      setBatchCourse('NO_CHANGE');
-      setBatchPart('NO_CHANGE');
-      setBatchTopic('NO_CHANGE');
-      setBatchSubtopic('NO_CHANGE');
-      setBatchCustomSubtopic('');
-      setBatchVisibility('NO_CHANGE');
+            let nextExtraCourses: CourseName[] = Array.isArray(orig.extraCourses)
+            ? orig.extraCourses.filter((c) => c !== nextCourse)
+            : [];
+          if (batchExtraCourseAction === 'ADD' && batchExtraCourseTarget) {
+            if (
+              batchExtraCourseTarget !== nextCourse &&
+              !nextExtraCourses.includes(batchExtraCourseTarget)
+            ) {
+              nextExtraCourses = [...nextExtraCourses, batchExtraCourseTarget];
+            }
+          } else if (
+            batchExtraCourseAction === 'REMOVE' &&
+            batchExtraCourseTarget
+          ) {
+            nextExtraCourses = nextExtraCourses.filter(
+              (c) => c !== batchExtraCourseTarget
+            );
+          }
+    
+          const shouldIncludeExtraCourses =
+            batchExtraCourseAction !== 'NO_CHANGE' ||
+            batchCourse !== 'NO_CHANGE' ||
+            Array.isArray(orig.extraCourses);
+    
+          const updated: MathTask = {
+            ...orig,
+            course: nextCourse,
+            ...(shouldIncludeExtraCourses
+              ? { extraCourses: nextExtraCourses }
+              : {}),
+            part: nextPart,
+            topic: nextTopic,
+            isExamOnly: Boolean(nextExamOnly),
+            ...(nextSubtopic ? { subtopic: nextSubtopic } : {}),
+            ...(batchPart === 'Delprov A'
+              ? { calculatorAllowed: false }
+              : batchPart === 'Delprov B'
+                ? { calculatorAllowed: true }
+                : {}),
+          };
+          tasksToUpdate.push(updated);
+        }
+    
+        if (tasksToUpdate.length === 0) return;
+    
+        setBatchSaving(true);
+        setErrorMsg('');
+        setStatusMsg('');
+        try {
+          const updatedAll = await saveTasksToCloud(tasksToUpdate, teacherPin);
+          onTasksUpdated(updatedAll);
+          setSelectedTaskIds([]);
+          setBatchCourse('NO_CHANGE');
+          setBatchPart('NO_CHANGE');
+          setBatchTopic('NO_CHANGE');
+          setBatchSubtopic('NO_CHANGE');
+          setBatchCustomSubtopic('');
+          setBatchVisibility('NO_CHANGE');
+          setBatchExtraCourseAction('NO_CHANGE');
+          setBatchExtraCourseTarget('');
       setStatusMsg(
         `Massuppdaterade ${tasksToUpdate.length} uppgift(er) i Supabase!`
       );
@@ -2209,9 +2273,18 @@ export default function BankView({
           points: rawTask.points ?? { e: 0, c: 0, a: 0 },
         });
 
+        const resolvedCourse = normalized.course || targetCourse;
         const preparedTask: MathTask = {
           ...normalized,
-          course: normalized.course || targetCourse,
+          course: resolvedCourse,
+          ...(Array.isArray(rawTask.extraCourses) &&
+          rawTask.extraCourses.length > 0
+            ? {
+                extraCourses: rawTask.extraCourses.filter(
+                  (c) => c !== resolvedCourse
+                ),
+              }
+            : {}),
           ...(rawTask.isExamOnly ? { isExamOnly: true } : {}),
           ...(importCalculatorMode === 'allowed'
             ? { calculatorAllowed: true }
@@ -2427,11 +2500,14 @@ export default function BankView({
     setStatusMsg('');
     setDuplicateResult(null);
 
-    const totalChecked = sharedTasks.length;
+    const courseNativeTasks = sharedTasks.filter(
+      (t) => (t.course || DEFAULT_COURSE) === activeCourse
+    );
+    const totalChecked = courseNativeTasks.length;
     const seen = new Set<string>();
     const duplicateIds: string[] = [];
 
-    for (const task of sharedTasks) {
+    for (const task of courseNativeTasks) {
       const key = normalizePromptKey(normalizeTask(task).prompt);
       if (seen.has(key)) {
         duplicateIds.push(task.id);
@@ -4100,6 +4176,9 @@ export default function BankView({
                           );
                           handleUpdatePreviewTask(item.tempId, {
                             course: nextCourse,
+                            extraCourses: (item.task.extraCourses ?? []).filter(
+                              (c) => c !== nextCourse
+                            ),
                             topic: topicStillValid
                               ? item.task.topic
                               : (nextDef.topics[0]?.title ?? item.task.topic),
@@ -4185,6 +4264,45 @@ export default function BankView({
                         className="w-full rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 font-medium text-slate-900 focus:border-indigo-500 focus:outline-none"
                       />
                     </div>
+                  </div>
+                  <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-sky-200/80 bg-sky-50/50 px-3 py-2 text-xs">
+                    <span className="inline-flex items-center gap-1 font-semibold text-sky-950">
+                      <Link className="h-3.5 w-3.5 text-sky-600" />
+                      <span>Även i kurser:</span>
+                    </span>
+                    {COURSE_CATALOG.filter((c) => c.id !== taskCourse).map(
+                      (c) => {
+                        const checked = (item.task.extraCourses ?? []).includes(
+                          c.id
+                        );
+                        return (
+                          <label
+                            key={c.id}
+                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-0.5 font-medium transition ${
+                              checked
+                                ? 'border-sky-400 bg-sky-100 text-sky-950'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                const current = item.task.extraCourses ?? [];
+                                const next = e.target.checked
+                                  ? Array.from(new Set([...current, c.id]))
+                                  : current.filter((x) => x !== c.id);
+                                handleUpdatePreviewTask(item.tempId, {
+                                  extraCourses: next,
+                                });
+                              }}
+                              className="h-3.5 w-3.5 rounded border-sky-300 text-sky-600 focus:ring-sky-500"
+                            />
+                            <span>{c.shortTitle}</span>
+                          </label>
+                        );
+                      }
+                    )}
                   </div>
 
                   {hasFormulaError && (
@@ -5784,6 +5902,66 @@ export default function BankView({
                 </select>
               </div>
             </div>
+            <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-indigo-200/70 pt-3">
+              <div className="min-w-[200px]">
+                <label className="mb-1 block text-[11px] font-semibold text-indigo-950">
+                  Extra kurser (länka / av-länka)
+                </label>
+                <select
+                  value={batchExtraCourseAction}
+                  onChange={(e) => {
+                    const nextAction = e.target.value as
+                      | 'NO_CHANGE'
+                      | 'ADD'
+                      | 'REMOVE';
+                    setBatchExtraCourseAction(nextAction);
+                    if (nextAction === 'NO_CHANGE') {
+                      setBatchExtraCourseTarget('');
+                    }
+                  }}
+                  disabled={batchSaving}
+                  className="w-full rounded-xl border border-indigo-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="NO_CHANGE">— Behåll extra kurser —</option>
+                  <option value="ADD">Lägg till extra kurs</option>
+                  <option value="REMOVE">Ta bort extra kurs</option>
+                </select>
+              </div>
+
+              {batchExtraCourseAction !== 'NO_CHANGE' && (
+                <div className="min-w-[180px]">
+                  <label className="mb-1 block text-[11px] font-semibold text-indigo-950">
+                    Välj kurs att{' '}
+                    {batchExtraCourseAction === 'ADD' ? 'länka till' : 'ta bort'}
+                  </label>
+                  <select
+                    value={batchExtraCourseTarget}
+                    onChange={(e) =>
+                      setBatchExtraCourseTarget(
+                        e.target.value as CourseName | ''
+                      )
+                    }
+                    disabled={batchSaving}
+                    className="w-full rounded-xl border border-indigo-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+                  >
+                    <option value="">— Välj kurs —</option>
+                    {COURSE_CATALOG.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.shortTitle}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {batchExtraCourseAction !== 'NO_CHANGE' && (
+                <p className="pb-2 text-[11px] text-indigo-900/80">
+                  {batchExtraCourseAction === 'ADD'
+                    ? 'Lägger till kursen utan att ta bort uppgifternas befintliga extra kurser (hoppar över om det redan är huvudkursen).'
+                    : 'Tar bara bort den valda extra kursen – uppgifternas huvudkurs och övriga länkar ligger kvar.'}
+                </p>
+              )}
+            </div>
 
             {batchTopic !== 'NO_CHANGE' && batchSubtopic === '__CUSTOM__' && (
               <div className="mt-2.5">
@@ -5892,6 +6070,33 @@ export default function BankView({
                           <span>Endast provbank · Dold för elever</span>
                         </span>
                       )}
+
+                      {Array.isArray(task.extraCourses) &&
+                        task.extraCourses.length > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-semibold text-sky-900">
+                            <Link className="h-3 w-3 text-sky-600" />
+                            <span>
+                            {(task.course || DEFAULT_COURSE) ===
+                                activeCourse ||
+                              !task.extraCourses.includes(activeCourse)
+                                ? `Även i: ${task.extraCourses
+                                    .map(
+                                      (cId) =>
+                                        COURSE_CATALOG.find(
+                                          (c) => c.id === cId
+                                        )?.shortTitle ?? cId
+                                    )
+                                    .join(', ')}`
+                                : `Länkad från ${
+                                    COURSE_CATALOG.find(
+                                      (c) =>
+                                        c.id === (task.course || DEFAULT_COURSE)
+                                    )?.shortTitle ??
+                                    (task.course || DEFAULT_COURSE)
+                                  }`}
+                            </span>
+                          </span>
+                        )}
 
                       {inExam && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-2xs">

@@ -17,13 +17,14 @@ import { normalizeTask } from './taskParser';
 
 const CACHE_KEY = 'np_ma_shared_tasks_cache_v1';
 const CACHE_META_KEY = 'np_ma_shared_tasks_meta_v1';
+const PUBLIC_TOTAL_META_KEY = 'np_ma_public_total_meta_v1';
 const STUDENT_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 dagar
 const SIGNATURE_CHECK_COOLDOWN_MS = 5 * 60 * 1000; // 5 minuter mellan kontroller
 const LEGACY_LOCAL_KEY = 'np_ma_custom_tasks_v1';
 const PIN_SESSION_KEY = 'np_ma_teacher_pin_v1';
 const AUTH_SESSION_KEY = 'np_ma_teacher_auth_v1';
 const GEMINI_KEY_STORAGE = 'np_ma_gemini_api_key_v1';
-const COURSE_CACHE_META_KEY = 'np_ma_course_cache_meta_v1';
+const COURSE_CACHE_META_KEY = 'np_ma_course_cache_meta_v2';
 const IDB_NAME = 'np_ma_tasks_db_v1';
 const IDB_STORE_NAME = 'cache';
 const IDB_PUBLIC_TASKS_KEY = 'public_tasks';
@@ -303,6 +304,10 @@ function savePublicCacheMeta(tasks: MathTask[]): void {
   };
   try {
     localStorage.setItem(CACHE_META_KEY, JSON.stringify(meta));
+    localStorage.setItem(
+      PUBLIC_TOTAL_META_KEY,
+      JSON.stringify({ totalCount: publicTasks.length, checkedAt: now })
+    );
   } catch {
     // Ignorera lagringsfel
   }
@@ -316,9 +321,19 @@ async function savePublicCourseBucketsAsync(tasks: MathTask[]): Promise<void> {
   }
   for (const task of publicOnly) {
     const courseId = (task.course || DEFAULT_COURSE) as CourseName;
-    const list = grouped.get(courseId) ?? [];
-    list.push(task);
-    grouped.set(courseId, list);
+    const targetCourses = new Set<CourseName>([courseId]);
+    if (Array.isArray(task.extraCourses)) {
+      for (const extra of task.extraCourses) {
+        if (typeof extra === 'string' && extra.trim().length > 0) {
+          targetCourses.add(extra as CourseName);
+        }
+      }
+    }
+    for (const target of targetCourses) {
+      const list = grouped.get(target) ?? [];
+      list.push(task);
+      grouped.set(target, list);
+    }
   }
 
   const now = Date.now();
@@ -376,11 +391,19 @@ async function fetchPublicBankSignature(
   latestId: string;
 } | null> {
   try {
-    const courseFilter = course
-      ? `&course=eq.${encodeURIComponent(course)}`
-      : '';
+    const filterQuery = course
+      ? (() => {
+          const escapeFilterValue = (v: string) =>
+            v.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+          const quotedCourse = `"${escapeFilterValue(course)}"`;
+          const arrayLiteral = `"${escapeFilterValue(`{${quotedCourse}}`)}"`;
+          return `&and=${encodeURIComponent(
+            `(or(course.eq.${quotedCourse},extra_courses.cs.${arrayLiteral}),or(is_exam_only.eq.false,is_exam_only.is.null))`
+          )}`;
+        })()
+      : '&or=(is_exam_only.eq.false,is_exam_only.is.null)';
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/tasks?select=id&subject=eq.${APP_SUBJECT}${courseFilter}&or=(is_exam_only.eq.false,is_exam_only.is.null)&order=created_at.desc,id.desc&limit=1`,
+      `${SUPABASE_URL}/rest/v1/tasks?select=id&subject=eq.${APP_SUBJECT}${filterQuery}&order=created_at.desc,id.desc&limit=1`,
       {
         method: 'GET',
         headers: {
@@ -458,6 +481,80 @@ export async function fetchPublicCourseCounts(
   }
 
   return counts;
+}
+
+interface PublicTotalMeta {
+  totalCount: number;
+  checkedAt: number;
+}
+
+function readPublicTotalMeta(): PublicTotalMeta | null {
+  try {
+    const raw = localStorage.getItem(PUBLIC_TOTAL_META_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PublicTotalMeta>;
+    if (
+      typeof parsed.totalCount === 'number' &&
+      Number.isFinite(parsed.totalCount) &&
+      parsed.totalCount >= 0
+    ) {
+      return {
+        totalCount: parsed.totalCount,
+        checkedAt:
+          typeof parsed.checkedAt === 'number' ? parsed.checkedAt : 0,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function getCachedPublicTotalCount(): number | null {
+  const meta = readPublicTotalMeta();
+  if (meta) return meta.totalCount;
+  try {
+    const raw = localStorage.getItem(CACHE_META_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CacheMeta>;
+    return typeof parsed.totalCount === 'number' &&
+      Number.isFinite(parsed.totalCount) &&
+      parsed.totalCount >= 0
+      ? parsed.totalCount
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPublicTotalCount(
+  forceRefresh = false
+): Promise<number | null> {
+  const meta = readPublicTotalMeta();
+  const cached = getCachedPublicTotalCount();
+  const now = Date.now();
+
+  if (
+    !forceRefresh &&
+    meta &&
+    now - meta.checkedAt < SIGNATURE_CHECK_COOLDOWN_MS
+  ) {
+    return meta.totalCount;
+  }
+
+  const sig = await fetchPublicBankSignature();
+  if (!sig) return cached;
+
+  try {
+    localStorage.setItem(
+      PUBLIC_TOTAL_META_KEY,
+      JSON.stringify({ totalCount: sig.totalCount, checkedAt: now })
+    );
+  } catch {
+    // Ignorera lagringsfel
+  }
+
+  return sig.totalCount;
 }
 
 export async function syncCourseTasksFromCloud(

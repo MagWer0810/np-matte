@@ -19,6 +19,7 @@ export interface CourseDefinition {
   id: CourseName;
   shortTitle: string;
   badge: string;
+  shortIdPrefix: string;
   hasNationalExam: boolean;
   description: string;
   topics: CourseTopicInfo[];
@@ -29,9 +30,10 @@ export const COURSE_CATALOG: CourseDefinition[] = [
     id: 'Matematik – nivå 1b',
     shortTitle: 'Matematik 1b',
     badge: 'Nivå 1b',
+    shortIdPrefix: 'Ma1b',
     hasNationalExam: true,
     description:
-      'Taluppfattning, algebra, geometri med trigonometri, samband och förändring samt sannolikhet och statistik.',
+      'Taluppfattning, algebra, geometri, samband och förändring samt sannolikhet och statistik.',
     topics: [
       {
         title: 'Taluppfattning och aritmetik',
@@ -43,7 +45,7 @@ export const COURSE_CATALOG: CourseDefinition[] = [
       },
       {
         title: 'Geometri',
-        desc: 'Skala, likformighet, area och volym, Pythagoras sats, trigonometri i rätvinkliga trianglar (sin, cos, tan) samt grundläggande bevis.',
+        desc: 'Skala, likformighet, area och volym, Pythagoras sats samt grundläggande bevis.',
       },
       {
         title: 'Samband och förändring',
@@ -59,13 +61,14 @@ export const COURSE_CATALOG: CourseDefinition[] = [
     id: 'Matematik – nivå 1c',
     shortTitle: 'Matematik 1c',
     badge: 'Nivå 1c',
+    shortIdPrefix: 'Ma1c',
     hasNationalExam: true,
     description:
       'Taluppfattning, algebra, geometri med trigonometri och vektorer, samband och förändring samt sannolikhet och statistik.',
     topics: [
       {
         title: 'Taluppfattning och aritmetik',
-        desc: 'Talbaser, primtal, delbarhet, potenser med reella exponenter samt beräkningar med digitala verktyg.',
+        desc: 'Primtal, delbarhet, potenser med reella exponenter samt beräkningar med digitala verktyg.',
       },
       {
         title: 'Algebra och ekvationer',
@@ -89,6 +92,7 @@ export const COURSE_CATALOG: CourseDefinition[] = [
     id: 'Matematik – nivå 2b',
     shortTitle: 'Matematik 2b',
     badge: 'Nivå 2b',
+    shortIdPrefix: 'Ma2b',
     hasNationalExam: true,
     description:
       'Ekvationssystem, andragradsfunktioner, logaritmer, klassisk geometri, koordinatgeometri samt normalfördelning och regression.',
@@ -119,6 +123,7 @@ export const COURSE_CATALOG: CourseDefinition[] = [
     id: 'Matematik – nivå 2c',
     shortTitle: 'Matematik 2c',
     badge: 'Nivå 2c',
+    shortIdPrefix: 'Ma2c',
     hasNationalExam: true,
     description:
       'Ekvationssystem, andragradsfunktioner, logaritmer, klassisk geometri samt normalfördelning och regression.',
@@ -149,6 +154,7 @@ export const COURSE_CATALOG: CourseDefinition[] = [
     id: 'Matematik – fortsättning nivå 1b',
     shortTitle: 'Fortsättning 1b',
     badge: 'Forts. 1b',
+    shortIdPrefix: 'MaF1b',
     hasNationalExam: true,
     description:
       'Polynom, rationella uttryck, gränsvärden, derivata, funktionsundersökning och integraler.',
@@ -175,6 +181,7 @@ export const COURSE_CATALOG: CourseDefinition[] = [
     id: 'Matematik – fortsättning nivå 1c',
     shortTitle: 'Fortsättning 1c',
     badge: 'Forts. 1c',
+    shortIdPrefix: 'MaF1c',
     hasNationalExam: true,
     description:
       'Polynom, trigonometri i godtyckliga trianglar, gränsvärden, derivata och integraler.',
@@ -205,6 +212,7 @@ export const COURSE_CATALOG: CourseDefinition[] = [
     id: 'Matematik – fortsättning nivå 2',
     shortTitle: 'Fortsättning 2',
     badge: 'Forts. 2',
+    shortIdPrefix: 'MaF2',
     hasNationalExam: true,
     description:
       'Trigonometriska funktioner, deriveringsregler, differentialekvationer, integraler, rotationsvolymer och komplexa tal.',
@@ -231,6 +239,7 @@ export const COURSE_CATALOG: CourseDefinition[] = [
     id: 'Matematik – fördjupning',
     shortTitle: 'Fördjupning',
     badge: 'Fördjupning',
+    shortIdPrefix: 'MaFd',
     hasNationalExam: false,
     description:
       'Differentialekvationer av första och andra ordningen, bevisföring, talteori, kombinatorik, rekursion och fördjupad analys.',
@@ -282,6 +291,7 @@ export interface PointsBreakdown {
 export interface MathTask {
   id: string;
   course?: CourseName;
+  extraCourses?: CourseName[];
   part: ExamPart;
   topic: TopicArea;
   subtopic?: string;
@@ -335,4 +345,18 @@ export function isCalculatorAllowed(
   }
   const normalized = normalizeExamPart(task.part);
   return normalized === 'Delprov B' || normalized === 'Delprov C';
+}
+
+export function taskMatchesCourse(
+  task: Pick<MathTask, 'course' | 'extraCourses'>,
+  course: CourseName
+): boolean {
+  return (
+    task.course === course ||
+    (Array.isArray(task.extraCourses) && task.extraCourses.includes(course))
+  );
+}
+export function getCourseShortIdPrefix(course?: CourseName): string | null {
+  if (!course) return null;
+  return COURSE_CATALOG.find((c) => c.id === course)?.shortIdPrefix ?? null;
 }
