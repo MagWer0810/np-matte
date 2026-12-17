@@ -604,16 +604,17 @@ export default function ExamView({
         part: normalizeExamPart(t.part),
       }));
 
-    const generated = generatePracticeTasks({
-      count: cfg.count * 4,
-      part: selectedPart,
-      topic: 'Alla',
-      level: 'Alla',
-      sharedTasks: eligibleShared,
-      sourceFilter: hasBuiltinTasks ? 'all' : 'shared',
-    })
-      .filter((t) => isCalculatorAllowed(t) === cfg.calculatorAllowed)
-      .slice(0, cfg.count);
+      const generated = generatePracticeTasks({
+        count: cfg.count * 4,
+        part: selectedPart,
+        topic: 'Alla',
+        level: 'Alla',
+        sharedTasks: eligibleShared,
+        sourceFilter: hasBuiltinTasks ? 'all' : 'shared',
+        course: activeCourse,
+      })
+        .filter((t) => isCalculatorAllowed(t) === cfg.calculatorAllowed)
+        .slice(0, cfg.count);
 
     const totalSec = cfg.minutes * 60;
     currentExamSessionIdRef.current = generateExamSessionId();

@@ -61,8 +61,8 @@ function detectTopic(raw: string, course: CourseName = DEFAULT_COURSE): TopicAre
       return 'Samband och förändring';
     }
     if (
-      /geometri|likformig|pythagoras|trigonometri/i.test(raw) ||
-      (course === 'Matematik – nivå 1c' && /vektor/i.test(raw))
+      /geometri|likformig|pythagoras/i.test(raw) ||
+      (course === 'Matematik – nivå 1c' && /trigonometri|vektor/i.test(raw))
     ) {
       return 'Geometri';
     }
@@ -129,14 +129,14 @@ function detectTopic(raw: string, course: CourseName = DEFAULT_COURSE): TopicAre
   if (/kombinatorik|permutation|kombination|binomial|mängd|lådprincip/i.test(raw)) {
     return 'Kombinatorik och mängdlära';
   }
-  if (/talteori|primtal|delbarhet|kongruens|modulo|euklides|diofant/i.test(raw)) {
+  if (/talteori|talbas|primtal|delbarhet|kongruens|modulo|euklides|diofant/i.test(raw)) {
     return 'Talteori';
   }
   return 'Bevisföring och logik';
 }
 
 function hasExplicitTopic(raw: string): boolean {
-  return /trigonometri|integral|primitiv|rotationsvolym|area|komplex|polynom|derivata|differentialekvation|taluppfattning|aritmetik|algebra|ekvation|geometri|samband|sannolikhet|statistik|andragrad|logaritm|gränsvärde|talföljd|differensekvation|bevis|logik|talteori|kombinatorik|mängd|rekursion|analys/i.test(
+  return /trigonometri|integral|primitiv|rotationsvolym|area|komplex|polynom|derivata|differentialekvation|taluppfattning|aritmetik|algebra|ekvation|geometri|samband|sannolikhet|statistik|andragrad|logaritm|gränsvärde|talföljd|differensekvation|bevis|logik|talteori|talbas|kombinatorik|mängd|rekursion|analys/i.test(
     raw
   );
 }
@@ -533,8 +533,28 @@ function resolveGy25PartAndCalculator(task: Pick<MathTask, 'part' | 'calculatorA
   };
 }
 
+function cleanExtraCourses(
+  raw: MathTask['extraCourses'],
+  primaryCourse: CourseName
+): MathTask['extraCourses'] {
+  if (!Array.isArray(raw)) return raw;
+  const cleaned = Array.from(
+    new Set(
+      raw.filter(
+        (c): c is CourseName =>
+          typeof c === 'string' && c.trim().length > 0 && c !== primaryCourse
+      )
+    )
+  );
+  return cleaned.length === raw.length &&
+    cleaned.every((c, i) => c === raw[i])
+    ? raw
+    : cleaned;
+}
+
 export function normalizeTask(task: MathTask): MathTask {
   const resolvedCourse: CourseName = task.course || DEFAULT_COURSE;
+  const cleanedExtraCourses = cleanExtraCourses(task.extraCourses, resolvedCourse);
   const { part: normalizedPart, calculatorAllowed: resolvedCalc } =
     resolveGy25PartAndCalculator(task);
   const cleanedPrompt = cleanRichText(task.prompt);
@@ -560,9 +580,10 @@ export function normalizeTask(task: MathTask): MathTask {
       ? deriveLevelFromPoints(inlineFromPrompt.points, task.level)
       : task.level;
 
-    if (
-      task.course === resolvedCourse &&
-      task.part === normalizedPart &&
+      if (
+        task.course === resolvedCourse &&
+        cleanedExtraCourses === task.extraCourses &&
+        task.part === normalizedPart &&
       task.calculatorAllowed === resolvedCalc &&
       workingPrompt === task.prompt &&
       cleanedShortAnswer === task.shortAnswer &&
@@ -579,6 +600,7 @@ export function normalizeTask(task: MathTask): MathTask {
     return {
       ...task,
       course: resolvedCourse,
+      extraCourses: cleanedExtraCourses,
       part: normalizedPart,
       calculatorAllowed: resolvedCalc,
       level: resolvedLevel,
@@ -645,6 +667,7 @@ export function normalizeTask(task: MathTask): MathTask {
   return {
     ...task,
     course,
+    extraCourses: cleanExtraCourses(task.extraCourses, course),
     part,
     calculatorAllowed,
     topic,

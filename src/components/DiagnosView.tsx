@@ -20,6 +20,7 @@ import {
 import {
   COURSE_CATALOG,
   isCalculatorAllowed,
+  taskMatchesCourse,
   type CourseName,
   type MathTask,
 } from '../types';
@@ -152,7 +153,7 @@ function buildDiagnosisSet(
     calculatorAllowed: t.calculatorAllowed,
   }));
 
-  const coursePool = normalized.filter((t) => t.course === course);
+  const coursePool = normalized.filter((t) => taskMatchesCourse(t, course));
   const pool = coursePool.length > 0 ? coursePool : normalized;
 
   const selected: DiagnosisItem[] = [];

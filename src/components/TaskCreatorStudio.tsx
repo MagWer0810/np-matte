@@ -356,7 +356,7 @@ export default function TaskCreatorStudio({
   const aiAvailableSubtopics = useMemo(() => {
     if (aiTopic === 'MIXED') return [];
     const matching = searchablePool.filter(
-      (t) => t.course === targetCourse && t.topic === aiTopic
+      (t) => taskMatchesCourse(t, targetCourse) && t.topic === aiTopic
     );
     return getSubtopicsForTopic(aiTopic, targetCourse, matching);
   }, [aiTopic, searchablePool, targetCourse]);
@@ -592,6 +592,9 @@ export default function TaskCreatorStudio({
     '+1 E för korrekt derivering av samtliga termer.'
   );
   const [manualExamOnly, setManualExamOnly] = useState<boolean>(false);
+  const [manualExtraCourses, setManualExtraCourses] = useState<CourseName[]>(
+    []
+  );
   const [manualSaving, setManualSaving] = useState<boolean>(false);
 
   // Visuell figurbyggare
@@ -632,12 +635,15 @@ export default function TaskCreatorStudio({
     setManualTopic(firstTopic);
     setManualSubtopic('');
     setManualCustomSubtopic('');
+    setManualExtraCourses((prev) =>
+      prev.filter((c) => c !== targetCourseDef.id)
+    );
   }, [targetCourseDef]);
 
   const manualAvailableSubtopics = useMemo(() => {
     if (!manualTopic) return [];
     const matching = searchablePool.filter(
-      (t) => t.course === targetCourse && t.topic === manualTopic
+      (t) => taskMatchesCourse(t, targetCourse) && t.topic === manualTopic
     );
     return getSubtopicsForTopic(manualTopic, targetCourse, matching);
   }, [manualTopic, searchablePool, targetCourse]);
@@ -773,10 +779,11 @@ export default function TaskCreatorStudio({
           ? false
           : manualPart === 'Delprov B';
 
-    const raw: MathTask = {
-      id: `manual_${Date.now().toString(36)}`,
-      course: targetCourse,
-      part: manualPart,
+          const raw: MathTask = {
+            id: `manual_${Date.now().toString(36)}`,
+            course: targetCourse,
+            extraCourses: manualExtraCourses.filter((c) => c !== targetCourse),
+            part: manualPart,
       topic: manualTopic || targetCourseDef.topics[0]?.title || 'Algebra',
       ...(resolvedSubtopic ? { subtopic: resolvedSubtopic } : {}),
       level: manualLevel,
@@ -2043,6 +2050,40 @@ export default function TaskCreatorStudio({
                 <EyeOff className="h-3.5 w-3.5 text-purple-600" />
                 <span>Endast provbank (dold för elever tills du frisläpper den)</span>
               </label>
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="font-semibold text-slate-600">
+                  Även i kurser:
+                </span>
+                {COURSE_CATALOG.filter((c) => c.id !== targetCourse).map(
+                  (c) => {
+                    const checked = manualExtraCourses.includes(c.id);
+                    return (
+                      <label
+                        key={c.id}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-0.5 font-medium transition ${
+                          checked
+                            ? 'border-indigo-300 bg-indigo-50 text-indigo-900'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setManualExtraCourses((prev) =>
+                              checked
+                                ? prev.filter((x) => x !== c.id)
+                                : [...prev, c.id]
+                            )
+                          }
+                          className="h-3 w-3 rounded border-slate-300 text-indigo-600"
+                        />
+                        <span>{c.shortTitle}</span>
+                      </label>
+                    );
+                  }
+                )}
+              </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <button

@@ -23,12 +23,15 @@ import {
 import {
   COURSE_CATALOG,
   DEFAULT_COURSE,
+  taskMatchesCourse,
   type CourseName,
   type MathTask,
 } from './types';
 import {
   fetchPublicCourseCounts,
+  fetchPublicTotalCount,
   getCachedCourseCounts,
+  getCachedPublicTotalCount,
   getCachedTasks,
   getStoredTeacherPin,
   syncCourseTasksFromCloud,
@@ -218,6 +221,26 @@ function getInitialExamCode(): string | null {
   }
 }
 
+function mergeCourseTasks(
+  prev: MathTask[],
+  incoming: MathTask[],
+  course: CourseName
+): MathTask[] {
+  const incomingIds = new Set(incoming.map((t) => t.id));
+  const others = prev.filter(
+    (t) =>
+      !incomingIds.has(t.id) &&
+      !taskMatchesCourse(
+        {
+          course: t.course || DEFAULT_COURSE,
+          extraCourses: t.extraCourses,
+        },
+        course
+      )
+  );
+  return [...others, ...incoming];
+}
+
 export default function App() {
   const initialTrainingPreset = useMemo(
     () => parseTrainingUrlParams(window.location.search),
@@ -255,6 +278,9 @@ export default function App() {
   );
   const [courseCounts, setCourseCounts] = useState<Record<string, number>>(
     () => getCachedCourseCounts()
+  );
+  const [publicTotalCount, setPublicTotalCount] = useState<number | null>(() =>
+    getCachedPublicTotalCount()
   );
   const [hasFullBank, setHasFullBank] = useState<boolean>(false);
   const [progressMap, setProgressMap] = useState<
@@ -424,9 +450,15 @@ export default function App() {
       }
 
       setHasFullBank(false);
-      const counts = await fetchPublicCourseCounts(forceRefresh);
+      const [counts, uniqueTotal] = await Promise.all([
+        fetchPublicCourseCounts(forceRefresh),
+        fetchPublicTotalCount(forceRefresh),
+      ]);
       if (Object.keys(counts).length > 0) {
         setCourseCounts((prev) => ({ ...prev, ...counts }));
+      }
+      if (typeof uniqueTotal === 'number') {
+        setPublicTotalCount(uniqueTotal);
       }
 
       if (forceRefresh || (activeTab !== 'home' && activeTab !== 'bank')) {
@@ -438,10 +470,7 @@ export default function App() {
           if (forceRefresh) {
             return res.tasks;
           }
-          const others = prev.filter(
-            (t) => (t.course || DEFAULT_COURSE) !== selectedCourse
-          );
-          return [...others, ...res.tasks];
+          return mergeCourseTasks(prev, res.tasks, selectedCourse);
         });
         setIsOnline(res.online);
         if (res.online) {
@@ -466,6 +495,11 @@ export default function App() {
       fetchPublicCourseCounts(false).then((counts) => {
         if (Object.keys(counts).length > 0) {
           setCourseCounts((prev) => ({ ...prev, ...counts }));
+        }
+      });
+      fetchPublicTotalCount(false).then((uniqueTotal) => {
+        if (typeof uniqueTotal === 'number') {
+          setPublicTotalCount(uniqueTotal);
         }
       });
     }
@@ -497,12 +531,9 @@ export default function App() {
     syncCourseTasksFromCloud(courseToLoad)
       .then((res) => {
         if (cancelled) return;
-        setSharedTasks((prev) => {
-          const others = prev.filter(
-            (t) => (t.course || DEFAULT_COURSE) !== courseToLoad
-          );
-          return [...others, ...res.tasks];
-        });
+        setSharedTasks((prev) =>
+          mergeCourseTasks(prev, res.tasks, courseToLoad)
+        );
         setIsOnline(res.online);
         if (res.online) {
           setCourseCounts((prev) =>
@@ -567,8 +598,18 @@ export default function App() {
     }
     if (hasFullBank) {
       for (const task of sharedTasks) {
-        const cId = task.course || DEFAULT_COURSE;
-        counts[cId] = (counts[cId] ?? 0) + 1;
+        const primary = (task.course || DEFAULT_COURSE) as CourseName;
+        const targets = new Set<string>([primary]);
+        if (Array.isArray(task.extraCourses)) {
+          for (const extra of task.extraCourses) {
+            if (typeof extra === 'string' && extra.trim().length > 0) {
+              targets.add(extra);
+            }
+          }
+        }
+        for (const cId of targets) {
+          counts[cId] = (counts[cId] ?? 0) + 1;
+        }
       }
       return counts;
     }
@@ -576,24 +617,38 @@ export default function App() {
       counts[c.id] =
         typeof courseCounts[c.id] === 'number'
           ? courseCounts[c.id]
-          : sharedTasks.filter((t) => (t.course || DEFAULT_COURSE) === c.id)
-              .length;
+          : sharedTasks.filter((t) =>
+              taskMatchesCourse(
+                {
+                  course: t.course || DEFAULT_COURSE,
+                  extraCourses: t.extraCourses,
+                },
+                c.id
+              )
+            ).length;
     }
     return counts;
   }, [hasFullBank, sharedTasks, courseCounts]);
 
   const totalCloudTasksCount = useMemo(() => {
     if (hasFullBank) return sharedTasks.length;
+    if (typeof publicTotalCount === 'number') return publicTotalCount;
     return COURSE_CATALOG.reduce(
       (sum, c) => sum + (taskCountsByCourse[c.id] ?? 0),
       0
     );
-  }, [hasFullBank, sharedTasks.length, taskCountsByCourse]);
+  }, [hasFullBank, sharedTasks.length, publicTotalCount, taskCountsByCourse]);
 
   const courseTasks = useMemo(
     () =>
-      sharedTasks.filter(
-        (task) => (task.course || DEFAULT_COURSE) === selectedCourse
+      sharedTasks.filter((task) =>
+        taskMatchesCourse(
+          {
+            course: task.course || DEFAULT_COURSE,
+            extraCourses: task.extraCourses,
+          },
+          selectedCourse
+        )
       ),
     [sharedTasks, selectedCourse]
   );
