@@ -714,19 +714,25 @@ export default function BankView({
 
   const activeCourseDef = useMemo(
     () =>
-      COURSE_CATALOG.find((c) => c.id === activeCourse) ?? COURSE_CATALOG[3],
+      COURSE_CATALOG.find((c) => c.id === activeCourse) ??
+      COURSE_CATALOG.find((c) => c.id === DEFAULT_COURSE) ??
+      COURSE_CATALOG[0],
     [activeCourse]
   );
 
   const builderCourseDef = useMemo(
     () =>
-      COURSE_CATALOG.find((c) => c.id === builderCourse) ?? COURSE_CATALOG[3],
+      COURSE_CATALOG.find((c) => c.id === builderCourse) ??
+      COURSE_CATALOG.find((c) => c.id === DEFAULT_COURSE) ??
+      COURSE_CATALOG[0],
     [builderCourse]
   );
 
   const targetCourseDef = useMemo(
     () =>
-      COURSE_CATALOG.find((c) => c.id === targetCourse) ?? COURSE_CATALOG[3],
+      COURSE_CATALOG.find((c) => c.id === targetCourse) ??
+      COURSE_CATALOG.find((c) => c.id === DEFAULT_COURSE) ??
+      COURSE_CATALOG[0],
     [targetCourse]
   );
 

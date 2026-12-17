@@ -703,10 +703,14 @@ export function clearSharedTasksCache(): void {
   }
 }
 
-export async function fetchSharedTasks(teacherPin?: string): Promise<MathTask[]> {
+export async function fetchSharedTasks(
+  teacherPin?: string,
+  course?: CourseName
+): Promise<MathTask[]> {
   const allRows: SupabaseTaskRow[] = [];
   let offset = 0;
   const trimmedPin = teacherPin?.trim() || '';
+  const courseFilter = course ? `&course=eq.${encodeURIComponent(course)}` : '';
 
   while (true) {
     const headers: Record<string, string> = {
@@ -718,7 +722,7 @@ export async function fetchSharedTasks(teacherPin?: string): Promise<MathTask[]>
     }
 
     const res = await fetch(
-      `${TASKS_ENDPOINT}?select=id,course,is_exam_only,data,created_at&subject=eq.${APP_SUBJECT}&order=created_at.desc,id.desc`,
+      `${TASKS_ENDPOINT}?select=id,course,is_exam_only,data,created_at&subject=eq.${APP_SUBJECT}${courseFilter}&order=created_at.desc,id.desc`,
       {
         method: 'GET',
         headers,

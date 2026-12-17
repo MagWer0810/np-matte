@@ -20,22 +20,18 @@ export interface TaskTemplate {
   generate: () => MathTask;
 }
 
-const COURSE_1C: CourseName =
-  COURSE_CATALOG[0]?.id ?? ('Matematik – nivå 1c' as CourseName);
-const COURSE_2C: CourseName =
-  COURSE_CATALOG[1]?.id ?? ('Matematik – nivå 2c' as CourseName);
-const COURSE_3C: CourseName =
-  COURSE_CATALOG[2]?.id ?? ('Matematik – fortsättning nivå 1' as CourseName);
+const COURSE_1C: CourseName = 'Matematik – nivå 1c';
+const COURSE_2C: CourseName = 'Matematik – nivå 2c';
+const COURSE_3C: CourseName = 'Matematik – fortsättning nivå 1c';
 const COURSE_4: CourseName = DEFAULT_COURSE;
-const COURSE_5: CourseName =
-  COURSE_CATALOG[4]?.id ?? ('Matematik – fördjupning' as CourseName);
+const COURSE_5: CourseName = 'Matematik – fördjupning';
 
 function resolveCourseTopic(
-  courseIndex: number,
+  courseId: CourseName,
   keyword: string,
   fallback: string
 ): TopicArea {
-  const topics = COURSE_CATALOG[courseIndex]?.topics ?? [];
+  const topics = COURSE_CATALOG.find((c) => c.id === courseId)?.topics ?? [];
   const found = topics.find((t) =>
     t.title.toLowerCase().includes(keyword.toLowerCase())
   );
@@ -43,28 +39,40 @@ function resolveCourseTopic(
 }
 
 const T1_ALG = resolveCourseTopic(
-  0,
+  COURSE_1C,
   'algebra',
   'Taluppfattning, aritmetik och algebra'
 );
-const T1_GEO = resolveCourseTopic(0, 'geometri', 'Geometri');
-const T1_FUN = resolveCourseTopic(0, 'samband', 'Samband och förändring');
-const T1_STAT = resolveCourseTopic(0, 'sannolikhet', 'Sannolikhet och statistik');
+const T1_GEO = resolveCourseTopic(COURSE_1C, 'geometri', 'Geometri');
+const T1_FUN = resolveCourseTopic(
+  COURSE_1C,
+  'samband',
+  'Samband och förändring'
+);
+const T1_STAT = resolveCourseTopic(
+  COURSE_1C,
+  'sannolikhet',
+  'Sannolikhet och statistik'
+);
 
-const T2_ALG = resolveCourseTopic(1, 'algebra', 'Algebra');
-const T2_FUN = resolveCourseTopic(1, 'funktion', 'Funktioner');
-const T2_GEO = resolveCourseTopic(1, 'geometri', 'Geometri');
-const T2_STAT = resolveCourseTopic(1, 'statistik', 'Statistik');
+const T2_ALG = resolveCourseTopic(COURSE_2C, 'algebra', 'Algebra');
+const T2_FUN = resolveCourseTopic(COURSE_2C, 'funktion', 'Funktioner');
+const T2_GEO = resolveCourseTopic(COURSE_2C, 'geometri', 'Geometri');
+const T2_STAT = resolveCourseTopic(COURSE_2C, 'statistik', 'Statistik');
 
-const T3_ALG = resolveCourseTopic(2, 'algebra', 'Algebra och polynom');
-const T3_TRIG = resolveCourseTopic(2, 'trigonometri', 'Trigonometri');
-const T3_DER = resolveCourseTopic(2, 'derivata', 'Derivata');
-const T3_INT = resolveCourseTopic(2, 'integral', 'Integraler');
+const T3_ALG = resolveCourseTopic(COURSE_3C, 'algebra', 'Algebra och polynom');
+const T3_TRIG = resolveCourseTopic(COURSE_3C, 'trigonometri', 'Trigonometri');
+const T3_DER = resolveCourseTopic(COURSE_3C, 'derivata', 'Derivata');
+const T3_INT = resolveCourseTopic(COURSE_3C, 'integral', 'Integraler');
 
-const T5_DISK = resolveCourseTopic(4, 'diskret', 'Diskret matematik');
-const T5_SEQ = resolveCourseTopic(4, 'talföljd', 'Talföljder och induktion');
+const T5_DISK = resolveCourseTopic(COURSE_5, 'diskret', 'Diskret matematik');
+const T5_SEQ = resolveCourseTopic(
+  COURSE_5,
+  'talföljd',
+  'Talföljder och induktion'
+);
 const T5_DE = resolveCourseTopic(
-  4,
+  COURSE_5,
   'differential',
   'Differentialekvationer'
 );
@@ -2372,8 +2380,33 @@ export const TASK_TEMPLATES: TaskTemplate[] = [
   },
 ];
 
+const EXCLUDED_FOR_2B = new Set(['ma2c-geo-c-1']);
+const EXCLUDED_FOR_FORTS_1B = new Set([
+  'ma3c-alg-c-1',
+  'ma3c-trig-e-1',
+  'ma3c-trig-c-1',
+  'ma3c-trig-a-1',
+]);
+
+function getTemplatesForCourse(course: CourseName): TaskTemplate[] {
+  if (course === 'Matematik – nivå 1b') {
+    return TASK_TEMPLATES.filter((t) => t.course === COURSE_1C);
+  }
+  if (course === 'Matematik – nivå 2b') {
+    return TASK_TEMPLATES.filter(
+      (t) => t.course === COURSE_2C && !EXCLUDED_FOR_2B.has(t.id)
+    );
+  }
+  if (course === 'Matematik – fortsättning nivå 1b') {
+    return TASK_TEMPLATES.filter(
+      (t) => t.course === COURSE_3C && !EXCLUDED_FOR_FORTS_1B.has(t.id)
+    );
+  }
+  return TASK_TEMPLATES.filter((t) => t.course === course);
+}
+
 export function getBuiltinTemplateCountForCourse(course: CourseName): number {
-  return TASK_TEMPLATES.filter((t) => t.course === course).length;
+  return getTemplatesForCourse(course).length;
 }
 
 export function generatePracticeTasks(options: {
@@ -2412,19 +2445,18 @@ export function generatePracticeTasks(options: {
               isCalculatorAllowed(t) === calculatorAllowed)
         );
 
-  const filteredTemplates =
-    sourceFilter === 'shared'
-      ? []
-      : TASK_TEMPLATES.filter(
-          (t) =>
-            t.course === targetCourse &&
-            (part === 'Alla' || t.part === part) &&
-            (topic === 'Alla' || t.topic === topic) &&
-            (level === 'Alla' || t.level === level) &&
-            (typeof calculatorAllowed !== 'boolean' ||
-              isCalculatorAllowed({ part: t.part } as MathTask) ===
-                calculatorAllowed)
-        );
+        const filteredTemplates =
+        sourceFilter === 'shared'
+          ? []
+          : getTemplatesForCourse(targetCourse).filter(
+              (t) =>
+                (part === 'Alla' || t.part === part) &&
+                (topic === 'Alla' || t.topic === topic) &&
+                (level === 'Alla' || t.level === level) &&
+                (typeof calculatorAllowed !== 'boolean' ||
+                  isCalculatorAllowed({ part: t.part } as MathTask) ===
+                    calculatorAllowed)
+            );
 
   const result: MathTask[] = [];
   const shuffledShared = [...filteredShared].sort(() => Math.random() - 0.5);

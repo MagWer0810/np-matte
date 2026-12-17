@@ -1,4 +1,9 @@
-import type { MathTask } from '../types';
+import {
+  COURSE_CATALOG,
+  DEFAULT_COURSE,
+  type CourseName,
+  type MathTask,
+} from '../types';
 import {
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
@@ -18,11 +23,18 @@ const LEGACY_LOCAL_KEY = 'np_ma_custom_tasks_v1';
 const PIN_SESSION_KEY = 'np_ma_teacher_pin_v1';
 const AUTH_SESSION_KEY = 'np_ma_teacher_auth_v1';
 const GEMINI_KEY_STORAGE = 'np_ma_gemini_api_key_v1';
+const COURSE_CACHE_META_KEY = 'np_ma_course_cache_meta_v1';
 const IDB_NAME = 'np_ma_tasks_db_v1';
 const IDB_STORE_NAME = 'cache';
 const IDB_PUBLIC_TASKS_KEY = 'public_tasks';
+const IDB_COURSE_KEY_PREFIX = 'public_tasks:';
 
 let memoryPublicTasks: MathTask[] = [];
+const memoryCourseTasks = new Map<CourseName, MathTask[]>();
+
+function getCourseIdbKey(course: CourseName): string {
+  return `${IDB_COURSE_KEY_PREFIX}${course}`;
+}
 
 function openTasksDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -43,13 +55,15 @@ function openTasksDb(): Promise<IDBDatabase> {
   });
 }
 
-async function readPublicTasksFromIdb(): Promise<MathTask[]> {
+async function readPublicTasksFromIdb(
+  key: string = IDB_PUBLIC_TASKS_KEY
+): Promise<MathTask[]> {
   let db: IDBDatabase | null = null;
   try {
     db = await openTasksDb();
     return await new Promise<MathTask[]>((resolve, reject) => {
       const tx = db!.transaction(IDB_STORE_NAME, 'readonly');
-      const req = tx.objectStore(IDB_STORE_NAME).get(IDB_PUBLIC_TASKS_KEY);
+      const req = tx.objectStore(IDB_STORE_NAME).get(key);
       req.onsuccess = () => {
         const result = req.result;
         resolve(Array.isArray(result) ? result.map(normalizeTask) : []);
@@ -64,13 +78,42 @@ async function readPublicTasksFromIdb(): Promise<MathTask[]> {
   }
 }
 
-async function writePublicTasksToIdb(tasks: MathTask[]): Promise<void> {
+async function writePublicTasksToIdb(
+  tasks: MathTask[],
+  key: string = IDB_PUBLIC_TASKS_KEY
+): Promise<void> {
   let db: IDBDatabase | null = null;
   try {
     db = await openTasksDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db!.transaction(IDB_STORE_NAME, 'readwrite');
-      tx.objectStore(IDB_STORE_NAME).put(tasks, IDB_PUBLIC_TASKS_KEY);
+      tx.objectStore(IDB_STORE_NAME).put(tasks, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () =>
+        reject(tx.error ?? new Error('Skrivfel i IndexedDB'));
+      tx.onabort = () =>
+        reject(tx.error ?? new Error('Avbruten skrivning i IndexedDB'));
+    });
+  } catch {
+    // Ignorera lagringsfel om webbläsaren blockerar IndexedDB
+  } finally {
+    db?.close();
+  }
+}
+
+async function writePublicCourseTasksBatchToIdb(
+  entries: Array<{ course: CourseName; tasks: MathTask[] }>
+): Promise<void> {
+  if (entries.length === 0) return;
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openTasksDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db!.transaction(IDB_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(IDB_STORE_NAME);
+      for (const entry of entries) {
+        store.put(entry.tasks, getCourseIdbKey(entry.course));
+      }
       tx.oncomplete = () => resolve();
       tx.onerror = () =>
         reject(tx.error ?? new Error('Skrivfel i IndexedDB'));
@@ -226,6 +269,29 @@ interface CacheMeta {
   latestId: string;
 }
 
+type CourseMetaMap = Partial<Record<CourseName, CacheMeta>>;
+
+function readCourseMetaMap(): CourseMetaMap {
+  try {
+    const raw = localStorage.getItem(COURSE_CACHE_META_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object'
+      ? (parsed as CourseMetaMap)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCourseMetaMap(map: CourseMetaMap): void {
+  try {
+    localStorage.setItem(COURSE_CACHE_META_KEY, JSON.stringify(map));
+  } catch {
+    // Ignorera lagringsfel
+  }
+}
+
 function savePublicCacheMeta(tasks: MathTask[]): void {
   const now = Date.now();
   const publicTasks = tasks.filter((t) => !t.isExamOnly);
@@ -242,13 +308,79 @@ function savePublicCacheMeta(tasks: MathTask[]): void {
   }
 }
 
-async function fetchPublicBankSignature(): Promise<{
+async function savePublicCourseBucketsAsync(tasks: MathTask[]): Promise<void> {
+  const publicOnly = tasks.map(normalizeTask).filter((t) => !t.isExamOnly);
+  const grouped = new Map<CourseName, MathTask[]>();
+  for (const c of COURSE_CATALOG) {
+    grouped.set(c.id, []);
+  }
+  for (const task of publicOnly) {
+    const courseId = (task.course || DEFAULT_COURSE) as CourseName;
+    const list = grouped.get(courseId) ?? [];
+    list.push(task);
+    grouped.set(courseId, list);
+  }
+
+  const now = Date.now();
+  const metaMap = readCourseMetaMap();
+  const entries: Array<{ course: CourseName; tasks: MathTask[] }> = [];
+  for (const [courseId, list] of grouped.entries()) {
+    memoryCourseTasks.set(courseId, list);
+    entries.push({ course: courseId, tasks: list });
+    metaMap[courseId] = {
+      syncedAt: now,
+      checkedAt: now,
+      totalCount: list.length,
+      latestId: list[0]?.id || '',
+    };
+  }
+
+  await writePublicCourseTasksBatchToIdb(entries);
+  writeCourseMetaMap(metaMap);
+}
+
+export function getCachedCourseTasks(course: CourseName): MathTask[] {
+  return memoryCourseTasks.get(course) ?? [];
+}
+
+export async function getCachedCourseTasksAsync(
+  course: CourseName
+): Promise<MathTask[]> {
+  const mem = memoryCourseTasks.get(course);
+  if (mem && mem.length > 0) {
+    return mem;
+  }
+  const stored = await readPublicTasksFromIdb(getCourseIdbKey(course));
+  if (stored.length > 0) {
+    memoryCourseTasks.set(course, stored);
+  }
+  return stored;
+}
+
+export function getCachedCourseCounts(): Record<string, number> {
+  const metaMap = readCourseMetaMap();
+  const counts: Record<string, number> = {};
+  for (const c of COURSE_CATALOG) {
+    const count = metaMap[c.id]?.totalCount;
+    if (typeof count === 'number') {
+      counts[c.id] = count;
+    }
+  }
+  return counts;
+}
+
+async function fetchPublicBankSignature(
+  course?: CourseName
+): Promise<{
   totalCount: number;
   latestId: string;
 } | null> {
   try {
+    const courseFilter = course
+      ? `&course=eq.${encodeURIComponent(course)}`
+      : '';
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/tasks?select=id&subject=eq.${APP_SUBJECT}&or=(is_exam_only.eq.false,is_exam_only.is.null)&order=created_at.desc,id.desc&limit=1`,
+      `${SUPABASE_URL}/rest/v1/tasks?select=id&subject=eq.${APP_SUBJECT}${courseFilter}&or=(is_exam_only.eq.false,is_exam_only.is.null)&order=created_at.desc,id.desc&limit=1`,
       {
         method: 'GET',
         headers: {
@@ -271,6 +403,130 @@ async function fetchPublicBankSignature(): Promise<{
     };
   } catch {
     return null;
+  }
+}
+
+export async function fetchPublicCourseCounts(
+  forceRefresh = false
+): Promise<Record<string, number>> {
+  const metaMap = readCourseMetaMap();
+  const now = Date.now();
+  const counts: Record<string, number> = {};
+  const coursesToCheck: CourseName[] = [];
+
+  for (const c of COURSE_CATALOG) {
+    const meta = metaMap[c.id];
+    if (typeof meta?.totalCount === 'number') {
+      counts[c.id] = meta.totalCount;
+    }
+    const recentlyChecked =
+      typeof meta?.checkedAt === 'number' &&
+      now - meta.checkedAt < SIGNATURE_CHECK_COOLDOWN_MS;
+    if (forceRefresh || !meta || !recentlyChecked) {
+      coursesToCheck.push(c.id);
+    }
+  }
+
+  if (coursesToCheck.length > 0) {
+    const results = await Promise.all(
+      coursesToCheck.map(async (courseId) => ({
+        courseId,
+        sig: await fetchPublicBankSignature(courseId),
+      }))
+    );
+
+    let changed = false;
+    for (const { courseId, sig } of results) {
+      if (!sig) continue;
+      counts[courseId] = sig.totalCount;
+      const prev = metaMap[courseId];
+      const stillMatches =
+        prev &&
+        prev.totalCount === sig.totalCount &&
+        prev.latestId === sig.latestId;
+      metaMap[courseId] = {
+        syncedAt: stillMatches ? prev.syncedAt : 0,
+        checkedAt: now,
+        totalCount: sig.totalCount,
+        latestId: sig.latestId,
+      };
+      changed = true;
+    }
+    if (changed) {
+      writeCourseMetaMap(metaMap);
+    }
+  }
+
+  return counts;
+}
+
+export async function syncCourseTasksFromCloud(
+  course: CourseName,
+  forceRefresh = false
+): Promise<{
+  tasks: MathTask[];
+  online: boolean;
+  error?: string;
+}> {
+  const cached = await getCachedCourseTasksAsync(course);
+  const metaMap = readCourseMetaMap();
+  const meta = metaMap[course];
+
+  if (!forceRefresh && meta) {
+    const now = Date.now();
+    const hasCachedData = cached.length > 0 || meta.totalCount === 0;
+    const isFresh =
+      hasCachedData &&
+      typeof meta.syncedAt === 'number' &&
+      meta.syncedAt > 0 &&
+      now - meta.syncedAt < STUDENT_CACHE_TTL_MS;
+
+    if (isFresh) {
+      if (
+        typeof meta.checkedAt === 'number' &&
+        now - meta.checkedAt < SIGNATURE_CHECK_COOLDOWN_MS
+      ) {
+        return { tasks: cached, online: true };
+      }
+
+      const sig = await fetchPublicBankSignature(course);
+      if (
+        sig &&
+        sig.totalCount === meta.totalCount &&
+        sig.latestId === meta.latestId
+      ) {
+        metaMap[course] = { ...meta, checkedAt: now };
+        writeCourseMetaMap(metaMap);
+        return { tasks: cached, online: true };
+      }
+    }
+  }
+
+  try {
+    const cloudTasks = (await fetchSharedTasks(undefined, course))
+      .map(normalizeTask)
+      .filter((t) => !t.isExamOnly);
+
+    memoryCourseTasks.set(course, cloudTasks);
+    await writePublicTasksToIdb(cloudTasks, getCourseIdbKey(course));
+
+    const now = Date.now();
+    const latestMeta = readCourseMetaMap();
+    latestMeta[course] = {
+      syncedAt: now,
+      checkedAt: now,
+      totalCount: cloudTasks.length,
+      latestId: cloudTasks[0]?.id || '',
+    };
+    writeCourseMetaMap(latestMeta);
+
+    return { tasks: cloudTasks, online: true };
+  } catch (err) {
+    return {
+      tasks: cached,
+      online: false,
+      error: err instanceof Error ? err.message : 'Offline-läge',
+    };
   }
 }
 
@@ -329,6 +585,7 @@ export async function syncTasksFromCloud(
     );
     await setCachedTasksAsync(cloudTasks);
     savePublicCacheMeta(cloudTasks);
+    await savePublicCourseBucketsAsync(cloudTasks);
 
     return { tasks: cloudTasks, online: true };
   } catch (err) {
@@ -348,6 +605,7 @@ export async function saveTasksToCloud(
   const updated = (await fetchSharedTasks(teacherPin)).map(normalizeTask);
   await setCachedTasksAsync(updated);
   savePublicCacheMeta(updated);
+  await savePublicCourseBucketsAsync(updated);
   return updated;
 }
 
@@ -359,5 +617,6 @@ export async function removeTaskFromCloud(
   const updated = (await fetchSharedTasks(teacherPin)).map(normalizeTask);
   await setCachedTasksAsync(updated);
   savePublicCacheMeta(updated);
+  await savePublicCourseBucketsAsync(updated);
   return updated;
 }

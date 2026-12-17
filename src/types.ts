@@ -1,6 +1,9 @@
 export type CourseName =
+  | 'Matematik – nivå 1b'
   | 'Matematik – nivå 1c'
+  | 'Matematik – nivå 2b'
   | 'Matematik – nivå 2c'
+  | 'Matematik – fortsättning nivå 1b'
   | 'Matematik – fortsättning nivå 1c'
   | 'Matematik – fortsättning nivå 2'
   | 'Matematik – fördjupning';
@@ -22,6 +25,36 @@ export interface CourseDefinition {
 }
 
 export const COURSE_CATALOG: CourseDefinition[] = [
+  {
+    id: 'Matematik – nivå 1b',
+    shortTitle: 'Matematik 1b',
+    badge: 'Nivå 1b',
+    hasNationalExam: true,
+    description:
+      'Taluppfattning, algebra, geometri med trigonometri, samband och förändring samt sannolikhet och statistik.',
+    topics: [
+      {
+        title: 'Taluppfattning och aritmetik',
+        desc: 'Reella tal, tiopotenser, prefix, avrundning, överslagsräkning, potenslagar samt beräkningar med digitala verktyg.',
+      },
+      {
+        title: 'Algebra och ekvationer',
+        desc: 'Algebraiska uttryck, formler, linjära ekvationer, linjära olikheter samt enklare potensekvationer.',
+      },
+      {
+        title: 'Geometri',
+        desc: 'Skala, likformighet, area och volym, Pythagoras sats, trigonometri i rätvinkliga trianglar (sin, cos, tan) samt grundläggande bevis.',
+      },
+      {
+        title: 'Samband och förändring',
+        desc: 'Procent, promille, ppm, förändringsfaktor, ränta och amortering samt linjära, potens- och exponentialfunktioner.',
+      },
+      {
+        title: 'Sannolikhet och statistik',
+        desc: 'Beroende och oberoende händelser, slumpförsök i flera steg samt granskning av statistiska metoder.',
+      },
+    ],
+  },
   {
     id: 'Matematik – nivå 1c',
     shortTitle: 'Matematik 1c',
@@ -53,6 +86,36 @@ export const COURSE_CATALOG: CourseDefinition[] = [
     ],
   },
   {
+    id: 'Matematik – nivå 2b',
+    shortTitle: 'Matematik 2b',
+    badge: 'Nivå 2b',
+    hasNationalExam: true,
+    description:
+      'Ekvationssystem, andragradsfunktioner, logaritmer, klassisk geometri, koordinatgeometri samt normalfördelning och regression.',
+    topics: [
+      {
+        title: 'Algebra och ekvationer',
+        desc: 'Linjära ekvationssystem samt konjugat- och kvadreringsreglerna.',
+      },
+      {
+        title: 'Andragradsfunktioner och andragradsekvationer',
+        desc: 'Pq-formeln, nollställen, symmetrilinje, extrempunkter och andragradsmodeller.',
+      },
+      {
+        title: 'Exponential- och logaritmfunktioner',
+        desc: 'Tiologaritmer, logaritmlagarna och exponentialekvationer.',
+      },
+      {
+        title: 'Geometri och koordinatgeometri',
+        desc: 'Likformighet, klassiska satser (t.ex. topptriangel-, transversal- och randvinkelsatsen) samt avstånds- och mittpunktsformeln.',
+      },
+      {
+        title: 'Statistik',
+        desc: 'Läges- och spridningsmått, standardavvikelse, normalfördelning och linjär regression.',
+      },
+    ],
+  },
+  {
     id: 'Matematik – nivå 2c',
     shortTitle: 'Matematik 2c',
     badge: 'Nivå 2c',
@@ -79,6 +142,32 @@ export const COURSE_CATALOG: CourseDefinition[] = [
       {
         title: 'Statistik',
         desc: 'Normalfördelning, standardavvikelse och linjär regression.',
+      },
+    ],
+  },
+  {
+    id: 'Matematik – fortsättning nivå 1b',
+    shortTitle: 'Fortsättning 1b',
+    badge: 'Forts. 1b',
+    hasNationalExam: true,
+    description:
+      'Polynom, rationella uttryck, gränsvärden, derivata, funktionsundersökning och integraler.',
+    topics: [
+      {
+        title: 'Algebra och polynom',
+        desc: 'Polynom, faktorisering och rationella uttryck.',
+      },
+      {
+        title: 'Gränsvärden och derivata',
+        desc: 'Ändringskvot, derivatans definition, kontinuitet och deriveringsregler.',
+      },
+      {
+        title: 'Derivatan och funktioner',
+        desc: 'Extrempunkter, teckenstudium, andraderivatan, grafkonstruktion och optimering.',
+      },
+      {
+        title: 'Integral och primitiv funktion',
+        desc: 'Primitiva funktioner, bestämda integraler, grafiska metoder samt areaberäkningar.',
       },
     ],
   },

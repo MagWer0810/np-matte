@@ -18,7 +18,14 @@ import {
   type CourseName,
   type MathTask,
 } from './types';
-import { getCachedTasks, syncTasksFromCloud } from './lib/storage';
+import {
+  fetchPublicCourseCounts,
+  getCachedCourseCounts,
+  getCachedTasks,
+  getStoredTeacherPin,
+  syncCourseTasksFromCloud,
+  syncTasksFromCloud,
+} from './lib/storage';
 import {
   recordSiteVisit,
   TermCodeInvalidError,
@@ -238,6 +245,10 @@ export default function App() {
   const [sharedTasks, setSharedTasks] = useState<MathTask[]>(() =>
     getCachedTasks()
   );
+  const [courseCounts, setCourseCounts] = useState<Record<string, number>>(
+    () => getCachedCourseCounts()
+  );
+  const [hasFullBank, setHasFullBank] = useState<boolean>(false);
   const [progressMap, setProgressMap] = useState<
     Record<string, TaskProgressStatus>
   >(() => getAllTaskProgress());
@@ -246,6 +257,13 @@ export default function App() {
   const [activeSet, setActiveSet] = useState<SharedTaskSet | null>(
     getInitialTaskSet
   );
+  const [qrParams, setQrParams] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      solId: params.get('sol')?.trim().replace(/^#/, '').toUpperCase() || null,
+      solData: params.get('solData') || null,
+    };
+  });
   const [hasTermAccess, setHasTermAccess] = useState<boolean>(false);
   const [checkingSavedTermCode, setCheckingSavedTermCode] = useState<boolean>(
     () => Boolean(getSavedTermAccessCode())
@@ -262,6 +280,9 @@ export default function App() {
       new URLSearchParams(window.location.search).get('solData')
   );
   const isAppUnlocked = hasTermAccess || bypassTermGate;
+  const needsFullBank = Boolean(
+    getStoredTeacherPin() || activeSet || dedicatedExamCode || qrParams.solId
+  );
 
   // Kontrollera alltid att en sparad terminskod fortfarande gäller i Supabase
   useEffect(() => {
@@ -378,16 +399,68 @@ export default function App() {
 
   const handleSync = async (forceRefresh = false) => {
     setSyncing(true);
-    const res = await syncTasksFromCloud(undefined, forceRefresh);
-    setSharedTasks(res.tasks);
-    setIsOnline(res.online);
-    setSyncing(false);
+    try {
+      const shouldLoadFullBank = Boolean(
+        getStoredTeacherPin() ||
+          activeSet ||
+          dedicatedExamCode ||
+          qrParams.solId
+      );
+
+      if (shouldLoadFullBank) {
+        const res = await syncTasksFromCloud(undefined, forceRefresh);
+        setSharedTasks(res.tasks);
+        setHasFullBank(res.online || res.tasks.length > 0);
+        setIsOnline(res.online);
+        return;
+      }
+
+      setHasFullBank(false);
+      const counts = await fetchPublicCourseCounts(forceRefresh);
+      if (Object.keys(counts).length > 0) {
+        setCourseCounts((prev) => ({ ...prev, ...counts }));
+      }
+
+      if (forceRefresh || (activeTab !== 'home' && activeTab !== 'bank')) {
+        const res = await syncCourseTasksFromCloud(
+          selectedCourse,
+          forceRefresh
+        );
+        setSharedTasks((prev) => {
+          if (forceRefresh) {
+            return res.tasks;
+          }
+          const others = prev.filter(
+            (t) => (t.course || DEFAULT_COURSE) !== selectedCourse
+          );
+          return [...others, ...res.tasks];
+        });
+        setIsOnline(res.online);
+        if (res.online) {
+          setCourseCounts((prev) =>
+            prev[selectedCourse] === res.tasks.length
+              ? prev
+              : { ...prev, [selectedCourse]: res.tasks.length }
+          );
+        }
+      }
+    } finally {
+      setSyncing(false);
+    }
   };
 
   useEffect(() => {
     if (!isAppUnlocked) return;
 
-    handleSync();
+    if (needsFullBank) {
+      handleSync(false);
+    } else {
+      fetchPublicCourseCounts(false).then((counts) => {
+        if (Object.keys(counts).length > 0) {
+          setCourseCounts((prev) => ({ ...prev, ...counts }));
+        }
+      });
+    }
 
     if (initialTrainingPreset) {
       try {
@@ -405,6 +478,42 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAppUnlocked]);
+
+  useEffect(() => {
+    if (!isAppUnlocked || needsFullBank || hasFullBank) return;
+    if (activeTab === 'home' || activeTab === 'bank') return;
+
+    let cancelled = false;
+    const courseToLoad = selectedCourse;
+    setSyncing(true);
+    syncCourseTasksFromCloud(courseToLoad)
+      .then((res) => {
+        if (cancelled) return;
+        setSharedTasks((prev) => {
+          const others = prev.filter(
+            (t) => (t.course || DEFAULT_COURSE) !== courseToLoad
+          );
+          return [...others, ...res.tasks];
+        });
+        setIsOnline(res.online);
+        if (res.online) {
+          setCourseCounts((prev) =>
+            prev[courseToLoad] === res.tasks.length
+              ? prev
+              : { ...prev, [courseToLoad]: res.tasks.length }
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setSyncing(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAppUnlocked, needsFullBank, hasFullBank, activeTab, selectedCourse]);
 
   useEffect(() => {
     if (isAppUnlocked && activeTab !== 'home' && !isLockedStudentMode) {
@@ -437,7 +546,9 @@ export default function App() {
 
   const currentCourseDef = useMemo(
     () =>
-      COURSE_CATALOG.find((c) => c.id === selectedCourse) ?? COURSE_CATALOG[3],
+      COURSE_CATALOG.find((c) => c.id === selectedCourse) ??
+      COURSE_CATALOG.find((c) => c.id === DEFAULT_COURSE) ??
+      COURSE_CATALOG[0],
     [selectedCourse]
   );
 
@@ -446,12 +557,30 @@ export default function App() {
     for (const c of COURSE_CATALOG) {
       counts[c.id] = 0;
     }
-    for (const task of sharedTasks) {
-      const cId = task.course || DEFAULT_COURSE;
-      counts[cId] = (counts[cId] ?? 0) + 1;
+    if (hasFullBank) {
+      for (const task of sharedTasks) {
+        const cId = task.course || DEFAULT_COURSE;
+        counts[cId] = (counts[cId] ?? 0) + 1;
+      }
+      return counts;
+    }
+    for (const c of COURSE_CATALOG) {
+      counts[c.id] =
+        typeof courseCounts[c.id] === 'number'
+          ? courseCounts[c.id]
+          : sharedTasks.filter((t) => (t.course || DEFAULT_COURSE) === c.id)
+              .length;
     }
     return counts;
-  }, [sharedTasks]);
+  }, [hasFullBank, sharedTasks, courseCounts]);
+
+  const totalCloudTasksCount = useMemo(() => {
+    if (hasFullBank) return sharedTasks.length;
+    return COURSE_CATALOG.reduce(
+      (sum, c) => sum + (taskCountsByCourse[c.id] ?? 0),
+      0
+    );
+  }, [hasFullBank, sharedTasks.length, taskCountsByCourse]);
 
   const courseTasks = useMemo(
     () =>
@@ -496,14 +625,6 @@ export default function App() {
     clearUrlSearchParams();
     setActiveTab('exam');
   };
-
-  const [qrParams, setQrParams] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    return {
-      solId: params.get('sol')?.trim().replace(/^#/, '').toUpperCase() || null,
-      solData: params.get('solData') || null,
-    };
-  });
 
   const qrResolvedTask = useMemo<MathTask | null>(() => {
     if (qrParams.solData) {
@@ -710,10 +831,10 @@ export default function App() {
                     <>
                       <Cloud className="h-3.5 w-3.5 text-emerald-300" />
                       <span className="text-emerald-100">
-                        {syncing
+                      {syncing
                           ? 'Synkar...'
                           : activeTab === 'home' && !dedicatedExamCode
-                            ? `${sharedTasks.length} uppgifter i molnet`
+                            ? `${totalCloudTasksCount} uppgifter i molnet`
                             : `${courseTasks.length} uppgifter`}
                       </span>
                     </>
@@ -953,13 +1074,16 @@ export default function App() {
               onExamCourseResolved={(examCourse) =>
                 setSelectedCourse(examCourse)
               }
-              onTasksSyncedFallback={(fresh) => setSharedTasks(fresh)}
+              onTasksSyncedFallback={(fresh) => {
+                setSharedTasks(fresh);
+                setHasFullBank(true);
+              }}
             />
           ) : (
             <>
               {activeTab === 'home' && (
                 <HomeView
-                  sharedTasksCount={sharedTasks.length}
+                  sharedTasksCount={totalCloudTasksCount}
                   taskCountsByCourse={taskCountsByCourse}
                   onSelectCourse={handleSelectCourse}
                   onOpenProgress={() => setActiveTab('progress')}
@@ -1001,7 +1125,10 @@ export default function App() {
                   onExamCourseResolved={(examCourse) =>
                     setSelectedCourse(examCourse)
                   }
-                  onTasksSyncedFallback={(fresh) => setSharedTasks(fresh)}
+                  onTasksSyncedFallback={(fresh) => {
+                    setSharedTasks(fresh);
+                    setHasFullBank(true);
+                  }}
                 />
               )}
 
@@ -1033,7 +1160,10 @@ export default function App() {
                   sharedTasks={courseTasks}
                   allTasks={sharedTasks}
                   isOnline={isOnline}
-                  onTasksUpdated={(updated) => setSharedTasks(updated)}
+                  onTasksUpdated={(updated) => {
+                    setSharedTasks(updated);
+                    setHasFullBank(true);
+                  }}
                   onSyncNow={() => handleSync(true)}
                   course={selectedCourse}
                   onPreviewSet={(shortIds, title, lockAnswers, meta) =>

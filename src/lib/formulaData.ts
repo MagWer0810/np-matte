@@ -12,6 +12,77 @@ export interface FormulaSection {
 }
 
 export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
+  'Matematik – nivå 1b': [
+    {
+      title: 'Taluppfattning och aritmetik',
+      items: [
+        {
+          name: 'Potenslagar',
+          formula:
+            '$$a^x \\cdot a^y = a^{x+y}, \\qquad \\dfrac{a^x}{a^y} = a^{x-y}$$\n$$(a^x)^y = a^{x \\cdot y}, \\qquad a^0 = 1 \\; (a \\neq 0)$$\n$$a^{-x} = \\dfrac{1}{a^x}, \\qquad a^{1/n} = \\sqrt[n]{a} \\; (a \\ge 0)$$',
+        },
+        {
+          name: 'Procent och förändringsfaktor',
+          formula:
+            '$$\\text{Förändringsfaktor (FF)} = 1 + \\dfrac{p}{100}$$\n$$\\text{Ny nivå} = \\text{Gammal nivå} \\cdot \\text{FF}$$',
+          note: 'Gäller vid ökning med $p\\,\\%$ (vid minskning används $1 - \\frac{p}{100}$). Vid upprepade förändringar multipliceras förändringsfaktorerna. Promille (‰) anger tusendelar och ppm anger miljondelar.',
+        },
+      ],
+    },
+    {
+      title: 'Geometri och trigonometri',
+      items: [
+        {
+          name: 'Pythagoras sats',
+          formula: '$$a^2 + b^2 = c^2$$',
+          note: 'Gäller i en rätvinklig triangel där $a$ och $b$ är kateter och $c$ är hypotenusan.',
+        },
+        {
+          name: 'Trigonometri i rätvinklig triangel',
+          formula:
+            '$$\\sin v = \\dfrac{\\text{motstående katet}}{\\text{hypotenusan}}$$\n$$\\cos v = \\dfrac{\\text{närliggande katet}}{\\text{hypotenusan}}$$\n$$\\tan v = \\dfrac{\\text{motstående katet}}{\\text{närliggande katet}}$$',
+        },
+        {
+          name: 'Area och volym',
+          formula:
+            '$$A_{\\text{triangel}} = \\dfrac{b \\cdot h}{2}, \\qquad O_{\\text{cirkel}} = 2\\pi r$$\n$$A_{\\text{cirkel}} = \\pi r^2, \\qquad V_{\\text{prisma/cylinder}} = B \\cdot h$$\n$$V_{\\text{pyramid/kon}} = \\dfrac{B \\cdot h}{3}, \\qquad V_{\\text{klot}} = \\dfrac{4\\pi r^3}{3}$$',
+        },
+      ],
+    },
+    {
+      title: 'Samband och förändring',
+      items: [
+        {
+          name: 'Räta linjens ekvation',
+          formula:
+            '$$y = kx + m$$\n$$k = \\dfrac{\\Delta y}{\\Delta x} = \\dfrac{y_2 - y_1}{x_2 - x_1}$$',
+          note: '$k$ är riktningskoefficienten (lutningen) och $m$ är skärningen med $y$-axeln.',
+        },
+        {
+          name: 'Exponential- och potensfunktioner',
+          formula:
+            '$$\\text{Exponentialfunktion: } y = C \\cdot a^x$$\n$$\\text{Potensfunktion: } y = C \\cdot x^a$$',
+          note: 'I $y = C \\cdot a^x$ är $C$ startvärdet och $a$ förändringsfaktorn per tidsenhet.',
+        },
+      ],
+    },
+    {
+      title: 'Sannolikhet och statistik',
+      items: [
+        {
+          name: 'Klassisk sannolikhet & komplementhändelse',
+          formula:
+            '$$P(A) = \\dfrac{\\text{antal gynnsamma utfall}}{\\text{antal möjliga utfall}}$$\n$$P(\\text{inte } A) = 1 - P(A)$$',
+        },
+        {
+          name: 'Multiplikationsprincipen (oberoende och beroende)',
+          formula:
+            '$$P(A \\text{ och } B) = P(A) \\cdot P(B) \\quad (\\text{oberoende})$$\n$$P(A \\text{ och } B) = P(A) \\cdot P(B \\mid A) \\quad (\\text{beroende})$$',
+        },
+      ],
+    },
+  ],
+
   'Matematik – nivå 1c': [
     {
       title: 'Taluppfattning och aritmetik',
@@ -83,6 +154,83 @@ export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
           name: 'Multiplikationsprincipen (oberoende och beroende)',
           formula:
             '$$P(A \\text{ och } B) = P(A) \\cdot P(B) \\quad (\\text{oberoende})$$\n$$P(A \\text{ och } B) = P(A) \\cdot P(B \\mid A) \\quad (\\text{beroende})$$',
+        },
+      ],
+    },
+  ],
+
+  'Matematik – nivå 2b': [
+    {
+      title: 'Algebra och andragradsekvationer',
+      items: [
+        {
+          name: 'Kvadreringsreglerna och konjugatregeln',
+          formula:
+            '$$(a + b)^2 = a^2 + 2ab + b^2$$\n$$(a - b)^2 = a^2 - 2ab + b^2$$\n$$(a + b)(a - b) = a^2 - b^2$$',
+        },
+        {
+          name: '$pq$-formeln',
+          formula:
+            '$$x^2 + px + q = 0$$\n$$x = -\\dfrac{p}{2} \\pm \\sqrt{\\left(\\dfrac{p}{2}\\right)^2 - q}$$',
+          note: 'Ekvationen måste först skrivas på normalform med $1$ framför $x^2$.',
+        },
+        {
+          name: 'Andragradsfunktionens symmetrilinje',
+          formula:
+            '$$f(x) = ax^2 + bx + c$$\n$$x_{\\text{sym}} = -\\dfrac{b}{2a}$$',
+          note: 'På normalform $f(x) = x^2 + px + q$ ligger symmetrilinjen i $x = -\\dfrac{p}{2}$.',
+        },
+      ],
+    },
+    {
+      title: 'Exponential- och logaritmfunktioner',
+      items: [
+        {
+          name: 'Tiologaritmens definition',
+          formula:
+            '$$y = 10^x \\Leftrightarrow x = \\lg y \\quad (y > 0)$$\n$$10^{\\lg y} = y \\; (y > 0), \\qquad \\lg 10^x = x$$',
+        },
+        {
+          name: 'Logaritmlagarna',
+          formula:
+            '$$\\lg(x \\cdot y) = \\lg x + \\lg y$$\n$$\\lg\\left(\\dfrac{x}{y}\\right) = \\lg x - \\lg y$$\n$$\\lg(x^p) = p \\cdot \\lg x$$',
+          note: 'Gäller för alla positiva tal $x > 0$ och $y > 0$.',
+        },
+      ],
+    },
+    {
+      title: 'Geometri och koordinatgeometri',
+      items: [
+        {
+          name: 'Avstånds- och mittpunktsformeln',
+          formula:
+            '$$d = \\sqrt{(x_2 - x_1)^2 + (y_2 - y_1)^2}$$\n$$M = \\left(\\dfrac{x_1 + x_2}{2}, \\; \\dfrac{y_1 + y_2}{2}\\right)$$',
+        },
+        {
+          name: 'Klassiska geometriska satser',
+          formula:
+            'Medelpunktsvinkeln $= 2 \\cdot$ randvinkeln på samma cirkelbåge.',
+          note: 'Topptriangelsatsen och transversalsatsen gäller vid parallella linjer i trianglar.',
+        },
+      ],
+    },
+    {
+      title: 'Statistik',
+      items: [
+        {
+          name: 'Spridningsmått',
+          formula:
+            '$$\\text{Variationsbredd} = x_{\\text{störst}} - x_{\\text{minst}}$$\n$$\\text{Kvartilavstånd} = Q_3 - Q_1$$',
+        },
+        {
+          name: 'Standardavvikelse (stickprov)',
+          formula: '$$s = \\sqrt{\\dfrac{\\sum (x_i - \\bar{x})^2}{n - 1}}$$',
+        },
+        {
+          name: 'Normalfördelning',
+          formula:
+            '$$\\mu \\pm \\sigma \\approx 68\\,\\%, \\qquad \\mu \\pm 2\\sigma \\approx 95\\,\\%$$\n$$\\mu \\pm 3\\sigma \\approx 99{,}7\\,\\%$$',
+          note: 'Fördelningen är symmetrisk kring medelvärdet $\\mu$ med standardavvikelsen $\\sigma$.',
         },
       ],
     },
@@ -165,6 +313,63 @@ export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
           formula:
             '$$\\mu \\pm \\sigma \\approx 68\\,\\%, \\qquad \\mu \\pm 2\\sigma \\approx 95\\,\\%$$\n$$\\mu \\pm 3\\sigma \\approx 99{,}7\\,\\%$$',
           note: 'Fördelningen är symmetrisk kring medelvärdet $\\mu$ med standardavvikelsen $\\sigma$.',
+        },
+      ],
+    },
+  ],
+
+  'Matematik – fortsättning nivå 1b': [
+    {
+      title: 'Algebra och polynom',
+      items: [
+        {
+          name: 'Kvadreringsreglerna och konjugatregeln',
+          formula:
+            '$$(a + b)^2 = a^2 + 2ab + b^2$$\n$$(a - b)^2 = a^2 - 2ab + b^2$$\n$$(a + b)(a - b) = a^2 - b^2$$',
+        },
+        {
+          name: 'Rationella uttryck',
+          formula:
+            'Kvoten $\\dfrac{P(x)}{Q(x)}$ är ej definierad då $Q(x) = 0$.',
+          note: 'Förkorta aldrig termer – faktorisera täljare och nämnare först.',
+        },
+      ],
+    },
+    {
+      title: 'Gränsvärden och derivata',
+      items: [
+        {
+          name: 'Ändringskvot och derivatans definition',
+          formula:
+            '$$f\'(x) = \\lim_{h \\to 0} \\dfrac{f(x + h) - f(x)}{h}$$',
+        },
+        {
+          name: 'Deriveringsregler',
+          formula:
+            '$$D(x^n) = n x^{n-1}, \\qquad D(e^{kx}) = k e^{kx}$$\n$$D(a^x) = a^x \\ln a \\quad (a > 0)$$',
+          note: 'För den naturliga logaritmen gäller $y = e^x \\Leftrightarrow x = \\ln y$ och $\\ln e = 1$.',
+        },
+      ],
+    },
+    {
+      title: 'Integral och primitiv funktion',
+      items: [
+        {
+          name: 'Integralkalkylens fundamentalsats',
+          formula:
+            '$$\\int_a^b f(x)\\,dx = [F(x)]_a^b = F(b) - F(a)$$',
+          note: 'där $F\'(x) = f(x)$ är en primitiv funktion till $f(x)$.',
+        },
+        {
+          name: 'Grundläggande primitiva funktioner',
+          formula:
+            '$$f(x) = x^n \\Rightarrow F(x) = \\dfrac{x^{n+1}}{n+1} + C \\; (n \\neq -1)$$\n$$f(x) = e^{kx} \\Rightarrow F(x) = \\dfrac{e^{kx}}{k} + C$$',
+        },
+        {
+          name: 'Area mellan två kurvor',
+          formula:
+            '$$A = \\int_a^b (f(x) - g(x))\\,dx$$',
+          note: 'Gäller då $f(x) \\ge g(x)$ i hela intervallet $[a, b]$.',
         },
       ],
     },

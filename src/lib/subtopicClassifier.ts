@@ -9,6 +9,35 @@ function buildSearchText(
 const COURSE_TOPIC_SUBTOPICS: Partial<
   Record<CourseName, Record<string, string[]>>
 > = {
+  'Matematik – nivå 1b': {
+    'Taluppfattning och aritmetik': [
+      'Potenser, rötter & tiopotenser',
+      'Ränta, lån & index',
+      'Procent & förändringsfaktor',
+      'Bråk & talförståelse',
+    ],
+    'Algebra och ekvationer': [
+      'Algebraiska uttryck & förenkling',
+      'Linjära ekvationer & formelhantering',
+      'Linjära olikheter',
+      'Potensekvationer',
+    ],
+    Geometri: [
+      'Trigonometri (sin, cos, tan)',
+      'Pythagoras sats, trianglar & area/volym',
+      'Logik & bevis',
+    ],
+    'Samband och förändring': [
+      'Procent, förändringsfaktor & lån',
+      'Linjära funktioner & räta linjen',
+      'Exponential- & potensfunktioner',
+      'Funktionsbegreppet & grafer',
+    ],
+    'Sannolikhet och statistik': [
+      'Sannolikhet i flera steg',
+      'Statistik & granskning',
+    ],
+  },
   'Matematik – nivå 1c': {
     'Taluppfattning och aritmetik': [
       'Talbaser, primtal & delbarhet',
@@ -40,6 +69,31 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
       'Statistik & granskning',
     ],
   },
+  'Matematik – nivå 2b': {
+    'Algebra och ekvationer': [
+      'Linjära ekvationssystem',
+      'Kvadrerings- & konjugatreglerna',
+      'Linjära ekvationer & formelhantering',
+    ],
+    'Andragradsfunktioner och andragradsekvationer': [
+      'Andragradsekvationer & pq-formeln',
+      'Andragradsfunktioner & grafer',
+    ],
+    'Exponential- och logaritmfunktioner': [
+      'Exponentialekvationer',
+      'Logaritmer & logaritmlagarna',
+    ],
+    'Geometri och koordinatgeometri': [
+      'Cirkelns satser & likformighet',
+      'Koordinatgeometri',
+      'Pythagoras sats, trianglar & area/volym',
+    ],
+    Statistik: [
+      'Normalfördelning & standardavvikelse',
+      'Linjär regression & korrelation',
+      'Statistik & granskning',
+    ],
+  },
   'Matematik – nivå 2c': {
     'Algebra och ekvationer': [
       'Linjära ekvationssystem',
@@ -65,6 +119,24 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
       'Normalfördelning & standardavvikelse',
       'Linjär regression & korrelation',
       'Statistik & granskning',
+    ],
+  },
+  'Matematik – fortsättning nivå 1b': {
+    'Algebra och polynom': [
+      'Polynom & rationella uttryck',
+      'Kvadrerings- & konjugatreglerna',
+    ],
+    'Gränsvärden och derivata': [
+      'Gränsvärden & derivatans definition',
+      'Deriveringsregler',
+    ],
+    'Derivatan och funktioner': [
+      'Extrempunkter, teckenstudium & optimering',
+      'Deriveringsregler',
+    ],
+    'Integral och primitiv funktion': [
+      'Primitiva funktioner',
+      'Bestämda integraler & areaberäkning',
     ],
   },
   'Matematik – fortsättning nivå 1c': {

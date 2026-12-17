@@ -13,14 +13,18 @@ import {
 const FIGURE_BLOCK_REGEX =
   /(^[ \t]*```(?:figur(?:e)?|json)?[ \t]*\r?\n[\s\S]*?"type"\s*:\s*"(?:graph|triangle|unit-circle)"[\s\S]*?```[ \t]*$|^[ \t]*```figur(?:e)?[ \t]*\r?\n[\s\S]*?```[ \t]*$)/gim;
 
-export function detectCourse(raw: string, fallback: CourseName = DEFAULT_COURSE): CourseName {
-  if (/fördjupning/i.test(raw)) return 'Matematik – fördjupning';
-  if (/fortsättning\s*(?:nivå\s*)?2/i.test(raw)) return 'Matematik – fortsättning nivå 2';
-  if (/fortsättning\s*(?:nivå\s*)?1\s*c?/i.test(raw)) return 'Matematik – fortsättning nivå 1c';
-  if (/nivå\s*2\s*c|\b2c\b|matte\s*2c|matematik\s*2c/i.test(raw)) return 'Matematik – nivå 2c';
-  if (/nivå\s*1\s*c|\b1c\b|matte\s*1c|matematik\s*1c/i.test(raw)) return 'Matematik – nivå 1c';
-  return fallback;
-}
+  export function detectCourse(raw: string, fallback: CourseName = DEFAULT_COURSE): CourseName {
+    const cleaned = raw.replace(/\buppgift\s*\d+\s*[a-z]?\b/gi, '');
+    if (/fördjupning/i.test(cleaned)) return 'Matematik – fördjupning';
+    if (/fortsättning\s*(?:nivå\s*)?2/i.test(cleaned)) return 'Matematik – fortsättning nivå 2';
+    if (/fortsättning\s*(?:nivå\s*)?1\s*b\b/i.test(cleaned)) return 'Matematik – fortsättning nivå 1b';
+    if (/fortsättning\s*(?:nivå\s*)?1\s*c?\b/i.test(cleaned)) return 'Matematik – fortsättning nivå 1c';
+    if (/nivå\s*2\s*b\b|\b2b\b|matte\s*2b\b|matematik\s*2b\b/i.test(cleaned)) return 'Matematik – nivå 2b';
+    if (/nivå\s*2\s*c\b|\b2c\b|matte\s*2c\b|matematik\s*2c\b/i.test(cleaned)) return 'Matematik – nivå 2c';
+    if (/nivå\s*1\s*b\b|\b1b\b|matte\s*1b\b|matematik\s*1b\b/i.test(cleaned)) return 'Matematik – nivå 1b';
+    if (/nivå\s*1\s*c\b|\b1c\b|matte\s*1c\b|matematik\s*1c\b/i.test(cleaned)) return 'Matematik – nivå 1c';
+    return fallback;
+  }
 
 function detectPart(raw: string): ExamPart {
   if (/\bdelprov\s*a\b|\bdel\s*a\b/i.test(raw)) return 'Delprov A';
@@ -49,14 +53,17 @@ function detectTopic(raw: string, course: CourseName = DEFAULT_COURSE): TopicAre
     return 'Derivata och differentialekvationer';
   }
 
-  if (course === 'Matematik – nivå 1c') {
+  if (course === 'Matematik – nivå 1b' || course === 'Matematik – nivå 1c') {
     if (/sannolikhet|statistik|träddiagram|lägesmått|spridningsmått/i.test(raw)) {
       return 'Sannolikhet och statistik';
     }
     if (/samband|förändring|rät\s*linje|funktion|exponential/i.test(raw)) {
       return 'Samband och förändring';
     }
-    if (/geometri|likformig|pythagoras|vektor|trigonometri/i.test(raw)) {
+    if (
+      /geometri|likformig|pythagoras|trigonometri/i.test(raw) ||
+      (course === 'Matematik – nivå 1c' && /vektor/i.test(raw))
+    ) {
       return 'Geometri';
     }
     if (/algebra|ekvation|olikhet|formel/i.test(raw)) {
@@ -65,11 +72,14 @@ function detectTopic(raw: string, course: CourseName = DEFAULT_COURSE): TopicAre
     return 'Taluppfattning och aritmetik';
   }
 
-  if (course === 'Matematik – nivå 2c') {
+  if (course === 'Matematik – nivå 2b' || course === 'Matematik – nivå 2c') {
     if (/statistik|normalfördelning|standardavvikelse|regression/i.test(raw)) {
       return 'Statistik';
     }
-    if (/geometri|randvinkel|korda|avstånd|mittpunkt/i.test(raw)) {
+    if (
+      /geometri|randvinkel|avstånd|mittpunkt/i.test(raw) ||
+      (course === 'Matematik – nivå 2c' && /korda/i.test(raw))
+    ) {
       return 'Geometri och koordinatgeometri';
     }
     if (/exponential|logaritm/i.test(raw)) {
@@ -81,7 +91,10 @@ function detectTopic(raw: string, course: CourseName = DEFAULT_COURSE): TopicAre
     return 'Algebra och ekvationer';
   }
 
-  if (course === 'Matematik – fortsättning nivå 1c') {
+  if (
+    course === 'Matematik – fortsättning nivå 1b' ||
+    course === 'Matematik – fortsättning nivå 1c'
+  ) {
     if (/integral|primitiv|area\s*under/i.test(raw)) {
       return 'Integral och primitiv funktion';
     }
@@ -91,7 +104,10 @@ function detectTopic(raw: string, course: CourseName = DEFAULT_COURSE): TopicAre
     if (/gränsvärde|derivata|ändringskvot/i.test(raw)) {
       return 'Gränsvärden och derivata';
     }
-    if (/trigonometri|enhetscirkel|sinussats|cosinussats|areasats/i.test(raw)) {
+    if (
+      course === 'Matematik – fortsättning nivå 1c' &&
+      /trigonometri|enhetscirkel|sinussats|cosinussats|areasats/i.test(raw)
+    ) {
       return 'Trigonometri';
     }
     return 'Algebra och polynom';
@@ -784,7 +800,9 @@ export function buildAiPromptTemplate(
   course: CourseName = DEFAULT_COURSE
 ): string {
   const courseDef =
-    COURSE_CATALOG.find((c) => c.id === course) ?? COURSE_CATALOG[3];
+    COURSE_CATALOG.find((c) => c.id === course) ??
+    COURSE_CATALOG.find((c) => c.id === DEFAULT_COURSE) ??
+    COURSE_CATALOG[0];
   const sampleTopic = courseDef.topics[0]?.title ?? 'Algebra';
   const topicsList = courseDef.topics
     .map((t) => `- **${t.title}**: ${t.desc}`)
