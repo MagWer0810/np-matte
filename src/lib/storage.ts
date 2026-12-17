@@ -17,35 +17,108 @@ const LEGACY_LOCAL_KEY = 'np_ma_custom_tasks_v1';
 const PIN_SESSION_KEY = 'np_ma_teacher_pin_v1';
 const AUTH_SESSION_KEY = 'np_ma_teacher_auth_v1';
 const GEMINI_KEY_STORAGE = 'np_ma_gemini_api_key_v1';
+const IDB_NAME = 'np_ma_tasks_db_v1';
+const IDB_STORE_NAME = 'cache';
+const IDB_PUBLIC_TASKS_KEY = 'public_tasks';
 
-export function getCachedTasks(): MathTask[] {
+let memoryPublicTasks: MathTask[] = [];
+
+function openTasksDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB saknas'));
+      return;
+    }
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE_NAME)) {
+        db.createObjectStore(IDB_STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () =>
+      reject(req.error ?? new Error('Kunde inte öppna IndexedDB'));
+  });
+}
+
+async function readPublicTasksFromIdb(): Promise<MathTask[]> {
+  let db: IDBDatabase | null = null;
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    const list = Array.isArray(parsed) ? parsed.map(normalizeTask) : [];
-    const hasPin = Boolean(getStoredTeacherPin());
-    return hasPin ? list : list.filter((t) => !t.isExamOnly);
+    db = await openTasksDb();
+    return await new Promise<MathTask[]>((resolve, reject) => {
+      const tx = db!.transaction(IDB_STORE_NAME, 'readonly');
+      const req = tx.objectStore(IDB_STORE_NAME).get(IDB_PUBLIC_TASKS_KEY);
+      req.onsuccess = () => {
+        const result = req.result;
+        resolve(Array.isArray(result) ? result.map(normalizeTask) : []);
+      };
+      req.onerror = () =>
+        reject(req.error ?? new Error('Läsfel i IndexedDB'));
+    });
   } catch {
     return [];
+  } finally {
+    db?.close();
   }
+}
+
+async function writePublicTasksToIdb(tasks: MathTask[]): Promise<void> {
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openTasksDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db!.transaction(IDB_STORE_NAME, 'readwrite');
+      tx.objectStore(IDB_STORE_NAME).put(tasks, IDB_PUBLIC_TASKS_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () =>
+        reject(tx.error ?? new Error('Skrivfel i IndexedDB'));
+      tx.onabort = () =>
+        reject(tx.error ?? new Error('Avbruten skrivning i IndexedDB'));
+    });
+  } catch {
+    // Ignorera lagringsfel om webbläsaren blockerar IndexedDB
+  } finally {
+    db?.close();
+  }
+}
+
+export function getCachedTasks(): MathTask[] {
+  return memoryPublicTasks;
+}
+
+export async function getCachedTasksAsync(): Promise<MathTask[]> {
+  if (memoryPublicTasks.length > 0) {
+    return memoryPublicTasks;
+  }
+  const stored = await readPublicTasksFromIdb();
+  if (stored.length > 0) {
+    memoryPublicTasks = stored;
+  }
+  return stored;
 }
 
 export function setCachedTasks(tasks: MathTask[]): void {
   const publicOnly = tasks.map(normalizeTask).filter((t) => !t.isExamOnly);
-  const serialized = JSON.stringify(publicOnly);
+  memoryPublicTasks = publicOnly;
+  void writePublicTasksToIdb(publicOnly);
   try {
-    // Spara aldrig dolda provbanksuppgifter i webbläsarens lokala cache
-    localStorage.setItem(CACHE_KEY, serialized);
+    localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem('math_app_tasks_cache_student_v1');
   } catch {
-    // Om lagringsutrymmet är fullt: rensa gammal legacy-cache och försök en gång till
-    try {
-      localStorage.removeItem(LEGACY_LOCAL_KEY);
-      localStorage.removeItem('math_app_tasks_cache_student_v1');
-      localStorage.setItem(CACHE_KEY, serialized);
-    } catch {
-      // Ignorera om webbläsaren fortfarande nekar lagring
-    }
+    // Ignorera lagringsfel
+  }
+}
+
+export async function setCachedTasksAsync(tasks: MathTask[]): Promise<void> {
+  const publicOnly = tasks.map(normalizeTask).filter((t) => !t.isExamOnly);
+  memoryPublicTasks = publicOnly;
+  await writePublicTasksToIdb(publicOnly);
+  try {
+    localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem('math_app_tasks_cache_student_v1');
+  } catch {
+    // Ignorera lagringsfel
   }
 }
 
@@ -185,9 +258,9 @@ export async function syncTasksFromCloud(
   error?: string;
 }> {
   const activePin = (teacherPin ?? getStoredTeacherPin()).trim();
-  const cached = getCachedTasks();
+  const cached = await getCachedTasksAsync();
 
-  // För elever (utan lärarkod): kontrollera först om cachen redan är aktuell
+  // För elever (utan lärarkod): kontrollera först om cachen i IndexedDB redan är aktuell
   if (!forceRefresh && !activePin && cached.length > 0) {
     try {
       const rawMeta = localStorage.getItem(CACHE_META_KEY);
@@ -199,7 +272,6 @@ export async function syncTasksFromCloud(
           now - meta.syncedAt < STUDENT_CACHE_TTL_MS;
 
         if (isFresh) {
-          // Vid omladdning inom 5 minuter behövs inte ens en signature-koll
           if (
             typeof meta.checkedAt === 'number' &&
             now - meta.checkedAt < SIGNATURE_CHECK_COOLDOWN_MS
@@ -230,7 +302,7 @@ export async function syncTasksFromCloud(
     const cloudTasks = (await fetchSharedTasks(activePin || undefined)).map(
       normalizeTask
     );
-    setCachedTasks(cloudTasks);
+    await setCachedTasksAsync(cloudTasks);
 
     if (!activePin) {
       const now = Date.now();
@@ -264,7 +336,7 @@ export async function saveTasksToCloud(
 ): Promise<MathTask[]> {
   await insertSharedTasks(newTasks.map(normalizeTask), teacherPin);
   const updated = (await fetchSharedTasks(teacherPin)).map(normalizeTask);
-  setCachedTasks(updated);
+  await setCachedTasksAsync(updated);
   return updated;
 }
 
@@ -274,6 +346,6 @@ export async function removeTaskFromCloud(
 ): Promise<MathTask[]> {
   await deleteSharedTask(id, teacherPin);
   const updated = (await fetchSharedTasks(teacherPin)).map(normalizeTask);
-  setCachedTasks(updated);
+  await setCachedTasksAsync(updated);
   return updated;
 }
