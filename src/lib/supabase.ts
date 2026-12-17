@@ -237,10 +237,17 @@ export async function verifyTeacherPin(
   };
 }
 
+export class TermCodeInvalidError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'TermCodeInvalidError';
+  }
+}
+
 export async function verifyTermCode(rawCode: string): Promise<boolean> {
   const cleanCode = rawCode.trim().toUpperCase();
   if (!cleanCode) {
-    throw new Error('Ange terminskoden du fått av din lärare.');
+    throw new TermCodeInvalidError('Ange terminskoden du fått av din lärare.');
   }
 
   let res: Response;
@@ -268,8 +275,21 @@ export async function verifyTermCode(rawCode: string): Promise<boolean> {
     throw new Error(`Kunde inte kontrollera terminskoden (${res.status}).`);
   }
 
-  const result = await res.json();
-  if (result === true || result?.valid === true) {
+  let result: unknown;
+  try {
+    result = await res.json();
+  } catch {
+    throw new Error(
+      'Kunde inte läsa svaret från servern. Kontrollera nätverket och försök igen.'
+    );
+  }
+
+  if (
+    result === true ||
+    (typeof result === 'object' &&
+      result !== null &&
+      (result as { valid?: boolean }).valid === true)
+  ) {
     return true;
   }
 
@@ -277,8 +297,20 @@ export async function verifyTermCode(rawCode: string): Promise<boolean> {
   try {
     await verifyTeacherPin(rawCode.trim());
     return true;
-  } catch {
-    throw new Error('Fel terminskod – kontrollera koden med din lärare.');
+  } catch (err) {
+    if (
+      (typeof navigator !== 'undefined' && !navigator.onLine) ||
+      err instanceof TypeError ||
+      (err instanceof Error &&
+        /fetch|network|nätverk|anslut|timeout|50[0234]/i.test(err.message))
+    ) {
+      throw new Error(
+        'Kunde inte nå servern för att kontrollera koden. Försök igen.'
+      );
+    }
+    throw new TermCodeInvalidError(
+      'Fel terminskod – kontrollera koden med din lärare.'
+    );
   }
 }
 
