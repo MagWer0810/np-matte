@@ -80,6 +80,7 @@ import {
   clearLegacyLocalTasks,
 } from '../lib/storage';
 import {
+  APP_SUBJECT,
   verifyTeacherPin,
   fetchSiteVisitStats,
   fetchTaskReports,
@@ -91,9 +92,16 @@ import {
   createTeacherCode,
   deleteTeacherCode,
   fetchTeacherLoginLogs,
+  fetchTermCodes,
+  createTermCode,
+  setTermCodeActive,
+  deleteTermCode,
+  type AppSubject,
+  type TeacherSubject,
   type TeacherAuthInfo,
   type TeacherCodeRecord,
   type TeacherLoginLog,
+  type TermCodeRecord,
   type SiteVisitStats,
   type TaskReport,
   type PublishedExamSet,
@@ -428,6 +436,8 @@ export default function BankView({
     useState<boolean>(false);
   const [newTeacherName, setNewTeacherName] = useState<string>('');
   const [newTeacherCode, setNewTeacherCode] = useState<string>('');
+  const [newTeacherSubject, setNewTeacherSubject] =
+    useState<TeacherSubject>(APP_SUBJECT);
   const [creatingTeacherCode, setCreatingTeacherCode] =
     useState<boolean>(false);
   const [deletingTeacherCodeId, setDeletingTeacherCodeId] = useState<
@@ -436,6 +446,23 @@ export default function BankView({
   const [copiedTeacherCodeId, setCopiedTeacherCodeId] = useState<string | null>(
     null
   );
+
+  // Adminpanel för klassvisa terminskoder (term_codes)
+  const [termCodes, setTermCodes] = useState<TermCodeRecord[]>([]);
+  const [showTermCodesPanel, setShowTermCodesPanel] = useState<boolean>(false);
+  const [newTermCode, setNewTermCode] = useState<string>('');
+  const [newTermSubject, setNewTermSubject] =
+    useState<AppSubject>(APP_SUBJECT);
+  const [newTermClassName, setNewTermClassName] = useState<string>('');
+  const [newTermLabel, setNewTermLabel] = useState<string>('');
+  const [creatingTermCode, setCreatingTermCode] = useState<boolean>(false);
+  const [togglingTermCodeId, setTogglingTermCodeId] = useState<string | null>(
+    null
+  );
+  const [deletingTermCodeId, setDeletingTermCodeId] = useState<string | null>(
+    null
+  );
+  const [copiedTermCodeId, setCopiedTermCodeId] = useState<string | null>(null);
 
   const [targetCourse, setTargetCourse] = useState<CourseName>(activeCourse);
   const [importCalculatorMode, setImportCalculatorMode] = useState<
@@ -455,6 +482,7 @@ export default function BankView({
   const [visitStats, setVisitStats] = useState<SiteVisitStats | null>(null);
   const [loadingVisits, setLoadingVisits] = useState<boolean>(false);
   const [showCourseVisits, setShowCourseVisits] = useState<boolean>(false);
+  const [showClassVisits, setShowClassVisits] = useState<boolean>(false);
 
   // Felrapporter från elever
   const [taskReports, setTaskReports] = useState<TaskReport[]>([]);
@@ -680,6 +708,7 @@ export default function BankView({
       loadVisitStats();
       loadTaskReports();
       loadTeacherCodes();
+      loadTermCodes();
     }
   }, [isUnlocked, isAdmin]);
 
@@ -1433,6 +1462,11 @@ export default function BankView({
     return Math.max(...visitStats.byCourse.map((c) => c.totalVisits));
   }, [visitStats]);
 
+  const maxClassVisits = useMemo(() => {
+    if (!visitStats?.byClass?.length) return 0;
+    return Math.max(...visitStats.byClass.map((c) => c.totalVisits));
+  }, [visitStats]);
+
   // Tillgängliga moment utifrån valt ämnesområde i databaslistan längst ner
   const availableSubtopics = useMemo(() => {
     const counts = new Map<string, number>();
@@ -1901,14 +1935,22 @@ export default function BankView({
           teacherName: newTeacherName,
           code: newTeacherCode,
           role: 'teacher',
+          subject: newTeacherSubject,
         },
         teacherPin
       );
       setTeacherCodes((prev) => [...prev, created]);
       setNewTeacherName('');
       setNewTeacherCode('');
+      setNewTeacherSubject(APP_SUBJECT);
+      const subjectLabel =
+        created.subject === 'all'
+          ? 'Matematik & Fysik'
+          : created.subject === 'fy'
+            ? 'Fysik'
+            : 'Matematik';
       setStatusMsg(
-        `Skapade personlig lärarkod (${created.code}) för ${created.teacherName}.`
+        `Skapade personlig lärarkod (${created.code}) för ${created.teacherName} (${subjectLabel}).`
       );
     } catch (err) {
       setErrorMsg(
@@ -1940,6 +1982,108 @@ export default function BankView({
     navigator.clipboard?.writeText(code);
     setCopiedTeacherCodeId(id);
     setTimeout(() => setCopiedTeacherCodeId(null), 2000);
+  };
+
+  const loadTermCodes = async () => {
+    if (!teacherPin) return;
+    try {
+      const list = await fetchTermCodes(teacherPin);
+      setTermCodes(list);
+    } catch {
+      // Ignorera om inte admin eller om tabellen saknas
+    }
+  };
+
+  const handleGenerateRandomTermCode = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const prefix = newTermSubject === 'fy' ? 'FY' : 'MA';
+    let suffix = '';
+    for (let i = 0; i < 4; i++) {
+      suffix += chars[Math.floor(Math.random() * chars.length)];
+    }
+    setNewTermCode(`${prefix}-${suffix}`);
+  };
+
+  const handleCreateTermCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin || !newTermCode.trim() || !newTermClassName.trim()) return;
+    setCreatingTermCode(true);
+    setErrorMsg('');
+    try {
+      const created = await createTermCode(
+        {
+          code: newTermCode,
+          subject: newTermSubject,
+          className: newTermClassName,
+          term: newTermLabel,
+        },
+        teacherPin
+      );
+      setTermCodes((prev) => [created, ...prev]);
+      setNewTermCode('');
+      setNewTermClassName('');
+      setNewTermLabel('');
+      setStatusMsg(
+        `Skapade terminskod ${created.code} för klass ${created.className} (${created.subject === 'fy' ? 'Fysik' : 'Matematik'}).`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Kunde inte skapa terminskod.'
+      );
+    } finally {
+      setCreatingTermCode(false);
+    }
+  };
+
+  const handleToggleTermCodeActive = async (tc: TermCodeRecord) => {
+    if (!isAdmin) return;
+    setTogglingTermCodeId(tc.id);
+    setErrorMsg('');
+    try {
+      const nextActive = !tc.active;
+      await setTermCodeActive(tc.id, nextActive, teacherPin);
+      setTermCodes((prev) =>
+        prev.map((item) =>
+          item.id === tc.id ? { ...item, active: nextActive } : item
+        )
+      );
+      setStatusMsg(
+        nextActive
+          ? `Aktiverade terminskoden ${tc.code} (${tc.className}).`
+          : `Pausade terminskoden ${tc.code} (${tc.className}).`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Kunde inte uppdatera terminskodens status.'
+      );
+    } finally {
+      setTogglingTermCodeId(null);
+    }
+  };
+
+  const handleDeleteTermCode = async (tc: TermCodeRecord) => {
+    if (!isAdmin) return;
+    setDeletingTermCodeId(tc.id);
+    setErrorMsg('');
+    try {
+      await deleteTermCode(tc.id, teacherPin);
+      setTermCodes((prev) => prev.filter((item) => item.id !== tc.id));
+      setStatusMsg(`Tog bort terminskoden ${tc.code} (${tc.className}).`);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Kunde inte ta bort terminskoden.'
+      );
+    } finally {
+      setDeletingTermCodeId(null);
+    }
+  };
+
+  const handleCopyTermCode = (id: string, code: string) => {
+    navigator.clipboard?.writeText(code);
+    setCopiedTermCodeId(id);
+    setTimeout(() => setCopiedTermCodeId(null), 2000);
   };
 
   const handleUnlock = async (e: React.FormEvent) => {
@@ -1990,6 +2134,9 @@ export default function BankView({
     setTeacherAuth(null);
     setTeacherCodes([]);
     setShowTeacherCodesPanel(false);
+    setTermCodes([]);
+    setShowTermCodesPanel(false);
+    setShowClassVisits(false);
     setExamSetIds([]);
     setExamSetTitle('');
     setPublishedExamResult(null);
@@ -2454,18 +2601,33 @@ export default function BankView({
             </span>
 
             {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setShowTeacherCodesPanel((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                  showTeacherCodesPanel
-                    ? 'border-indigo-600 bg-indigo-600 text-white'
-                    : 'border-indigo-300 bg-white text-indigo-800 hover:bg-indigo-50'
-                }`}
-              >
-                <KeyRound className="h-3.5 w-3.5" />
-                <span>Lärarkoder ({teacherCodes.length})</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowTeacherCodesPanel((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    showTeacherCodesPanel
+                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                      : 'border-indigo-300 bg-white text-indigo-800 hover:bg-indigo-50'
+                  }`}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Lärarkoder ({teacherCodes.length})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowTermCodesPanel((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                    showTermCodesPanel
+                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                      : 'border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-50'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>Klasskoder ({termCodes.length})</span>
+                </button>
+              </>
             )}
 
             <button
@@ -2485,6 +2647,7 @@ export default function BankView({
                   loadVisitStats();
                   loadTaskReports();
                   loadTeacherCodes();
+                  loadTermCodes();
                 }
               }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
@@ -2536,6 +2699,18 @@ export default function BankView({
                   Slumpa
                 </button>
               </div>
+              <select
+                value={newTeacherSubject}
+                onChange={(e) =>
+                  setNewTeacherSubject(e.target.value as TeacherSubject)
+                }
+                aria-label="Ämne för lärarkod"
+                className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              >
+                <option value="ma">Matematik</option>
+                <option value="fy">Fysik</option>
+                <option value="all">Båda (Ma &amp; Fy)</option>
+              </select>
               <button
                 type="submit"
                 disabled={
@@ -2567,6 +2742,21 @@ export default function BankView({
                       }`}
                     >
                       {tc.role === 'admin' ? 'Admin' : 'Lärare'}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        tc.subject === 'all'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : tc.subject === 'fy'
+                            ? 'bg-sky-100 text-sky-800'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {tc.subject === 'all'
+                        ? 'Ma & Fy'
+                        : tc.subject === 'fy'
+                          ? 'Fysik'
+                          : 'Matematik'}
                     </span>
                     <span className="rounded bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-800">
                       {tc.code}
@@ -2648,6 +2838,173 @@ export default function BankView({
           </div>
         )}
 
+        {/* Adminpanel för klassvisa terminskoder (term_codes) */}
+        {isAdmin && showTermCodesPanel && (
+          <div className="mt-4 rounded-xl border border-emerald-200 bg-white p-4">
+            <div className="mb-3">
+              <h3 className="text-xs font-bold text-slate-900">
+                Klassvisa terminskoder (anonym klassstatistik)
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Skapa en unik kod per klass och ämne så kopplas elevbesök
+                anonymt till klassnamnet i statistiken utan att spara
+                personuppgifter.
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleCreateTermCode}
+              className="mb-4 flex flex-wrap items-center gap-2"
+            >
+              <input
+                type="text"
+                value={newTermClassName}
+                onChange={(e) => setNewTermClassName(e.target.value)}
+                placeholder="Klassnamn (t.ex. NA24A)"
+                className="min-w-[160px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+              />
+              <select
+                value={newTermSubject}
+                onChange={(e) =>
+                  setNewTermSubject(e.target.value as AppSubject)
+                }
+                aria-label="Ämne för terminskod"
+                className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-emerald-500 focus:bg-white focus:outline-none"
+              >
+                <option value="ma">Matematik</option>
+                <option value="fy">Fysik</option>
+              </select>
+              <input
+                type="text"
+                value={newTermLabel}
+                onChange={(e) => setNewTermLabel(e.target.value)}
+                placeholder="Termin (t.ex. HT26)"
+                className="w-32 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+              />
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={newTermCode}
+                  onChange={(e) => setNewTermCode(e.target.value)}
+                  placeholder="Kod (t.ex. MA-7K4P)"
+                  className="w-36 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 font-mono text-xs font-semibold uppercase text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleGenerateRandomTermCode}
+                  className="rounded-xl border border-slate-300 bg-slate-100 px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+                >
+                  Slumpa
+                </button>
+              </div>
+              <button
+                type="submit"
+                disabled={
+                  creatingTermCode ||
+                  !newTermClassName.trim() ||
+                  !newTermCode.trim()
+                }
+                className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                {creatingTermCode ? 'Skapar...' : 'Skapa klasskod'}
+              </button>
+            </form>
+
+            {termCodes.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-500">
+                Inga klasskoder skapade ännu. Lägg till en ovan för att komma
+                igång.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {termCodes.map((tc) => (
+                  <div
+                    key={tc.id}
+                    className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 text-xs ${
+                      tc.active ? '' : 'bg-slate-50/70 opacity-75'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-slate-900">
+                        {tc.className}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          tc.subject === 'fy'
+                            ? 'bg-sky-100 text-sky-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {tc.subject === 'fy' ? 'Fysik' : 'Matematik'}
+                      </span>
+                      {tc.term && (
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {tc.term}
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          tc.active
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {tc.active ? 'Aktiv' : 'Pausad'}
+                      </span>
+                      <span className="rounded bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-800">
+                        {tc.code}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyTermCode(tc.id, tc.code)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        {copiedTermCodeId === tc.id ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-600" />
+                            <span>Kopierad</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            <span>Kopiera kod</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTermCodeActive(tc)}
+                        disabled={togglingTermCodeId === tc.id}
+                        className={`rounded-lg border px-2.5 py-1 font-semibold transition disabled:opacity-40 ${
+                          tc.active
+                            ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                            : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                        }`}
+                      >
+                        {tc.active ? 'Pausa' : 'Aktivera'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTermCode(tc)}
+                        disabled={deletingTermCodeId === tc.id}
+                        title="Ta bort klasskod"
+                        className="rounded-lg p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {isAdmin && (
           <>
         {/* Besöksstatistik, felrapporter & Täckningsmatris */}
@@ -2718,7 +3075,7 @@ export default function BankView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
+          <button
               type="button"
               onClick={() => setShowCourseVisits(!showCourseVisits)}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
@@ -2730,6 +3087,23 @@ export default function BankView({
               <Users className="h-4 w-4" />
               <span>
                 {showCourseVisits ? 'Dölj besök per kurs' : 'Visa besök per kurs'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowClassVisits(!showClassVisits)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
+                showClassVisits
+                  ? 'border-emerald-500 bg-emerald-600 text-white'
+                  : 'border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50'
+              }`}
+            >
+              <Users className="h-4 w-4" />
+              <span>
+                {showClassVisits
+                  ? 'Dölj besök per klass'
+                  : 'Visa besök per klass'}
               </span>
             </button>
 
@@ -2821,6 +3195,97 @@ export default function BankView({
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {/* Besöksstatistik per klass */}
+        {showClassVisits && visitStats && (
+          <div className="mt-3 overflow-x-auto rounded-xl border border-emerald-200 bg-white p-3.5">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800">
+                Besöksstatistik per klass (anonym, mest besökta överst)
+              </span>
+              <span className="text-[11px] text-slate-500">
+                Endast antal besök per klasskod – inga personuppgifter sparas
+              </span>
+            </div>
+
+            {visitStats.byClass.length === 0 ? (
+              <p className="py-2 text-xs text-slate-500">
+                Ingen klassstatistik registrerad ännu. Besök loggas per klass så
+                snart elever loggar in med en klasskod.
+              </p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500">
+                    <th className="py-1.5 pr-4 font-semibold">Klass</th>
+                    <th className="hidden py-1.5 pr-4 font-semibold sm:table-cell">
+                      Fördelning
+                    </th>
+                    <th className="px-2 py-1.5 text-right font-semibold text-emerald-700">
+                      Idag
+                    </th>
+                    <th className="py-1.5 pl-2 text-right font-semibold text-slate-700">
+                      Totalt
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {visitStats.byClass.map((row) => {
+                    const barPct =
+                      maxClassVisits > 0
+                        ? Math.round((row.totalVisits / maxClassVisits) * 100)
+                        : 0;
+                    const isSpecial =
+                      row.className === 'OKÄND' || row.className === 'LÄRARE';
+                    return (
+                      <tr key={row.className}>
+                        <td className="py-1.5 pr-4 font-medium text-slate-800">
+                          <span className="inline-flex items-center gap-2">
+                            <span
+                              className={
+                                isSpecial
+                                  ? 'text-slate-600'
+                                  : 'font-bold text-slate-900'
+                              }
+                            >
+                              {row.className}
+                            </span>
+                            {row.className === 'OKÄND' && (
+                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500">
+                                Äldre / generell kod
+                              </span>
+                            )}
+                            {row.className === 'LÄRARE' && (
+                              <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                                Lärarkod
+                              </span>
+                            )}
+                          </span>
+                        </td>
+                        <td className="hidden w-48 py-1.5 pr-4 sm:table-cell">
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                isSpecial ? 'bg-slate-400' : 'bg-emerald-500'
+                              }`}
+                              style={{ width: `${barPct}%` }}
+                            />
+                          </div>
+                        </td>
+                        <td className="px-2 py-1.5 text-right font-semibold text-emerald-700">
+                          {row.todayVisits}
+                        </td>
+                        <td className="py-1.5 pl-2 text-right font-bold text-slate-900">
+                          {row.totalVisits}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
         )}
 
