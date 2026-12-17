@@ -21,6 +21,7 @@ import {
 import {
   COURSE_CATALOG,
   getTopicDisplayLabel,
+  taskMatchesCourse,
   type CourseName,
   type ExamPart,
   type MathTask,
