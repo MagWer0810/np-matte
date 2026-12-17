@@ -452,6 +452,67 @@ export async function deleteTeacherCode(
   }
 }
 
+const TASKS_CACHE_KEY = 'np_ma_shared_tasks_cache_v1';
+
+export function clearSharedTasksCache(): void {
+  try {
+    localStorage.removeItem(TASKS_CACHE_KEY);
+  } catch {
+    // Ignorera lagringsfel
+  }
+}
+
+export interface PublicBankSignature {
+  totalCount: number;
+  latestId: string;
+}
+
+export async function fetchPublicBankSignature(): Promise<PublicBankSignature | null> {
+  try {
+    const res = await fetch(
+      `${TASKS_ENDPOINT}?select=id&or=(is_exam_only.eq.false,is_exam_only.is.null)&order=created_at.desc&limit=1`,
+      {
+        method: 'GET',
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Prefer: 'count=exact',
+        },
+      }
+    );
+
+    if (!res.ok) {
+      return null;
+    }
+
+    const rangeHeader = res.headers.get('content-range') || '';
+    const match = rangeHeader.match(/\/(\d+)$/);
+    if (!match) {
+      return null;
+    }
+
+    const totalCount = Number(match[1]);
+    const rows: Array<{ id?: string }> = await res.json();
+    const latestId =
+      Array.isArray(rows) && typeof rows[0]?.id === 'string' ? rows[0].id : '';
+
+    return { totalCount, latestId };
+  } catch {
+    return null;
+  }
+}
+
+const TASKS_CACHE_KEY = 'np_ma_shared_tasks_cache_v1';
+const TASKS_CACHE_META_KEY = 'np_ma_shared_tasks_meta_v1';
+
+export function clearSharedTasksCache(): void {
+  try {
+    localStorage.removeItem(TASKS_CACHE_KEY);
+    localStorage.removeItem(TASKS_CACHE_META_KEY);
+  } catch {
+    // Ignorera lagringsfel
+  }
+}
+
 export async function fetchSharedTasks(teacherPin?: string): Promise<MathTask[]> {
   const allRows: SupabaseTaskRow[] = [];
   let offset = 0;

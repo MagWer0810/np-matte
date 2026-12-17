@@ -418,6 +418,7 @@ export default function App() {
 
     setVerifyingTermCode(true);
     setTermCodeError('');
+    setSavedCodeNetworkError(false);
     try {
       await verifyTermCode(termCodeInput);
       saveTermAccess(termCodeInput);
@@ -558,7 +559,7 @@ export default function App() {
         <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4 text-slate-900">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-md sm:p-8">
             <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 font-bold text-white shadow-sm">
-              Fy
+              Ma
             </div>
             <p className="text-sm font-semibold text-slate-700">
               Kontrollerar åtkomst...
