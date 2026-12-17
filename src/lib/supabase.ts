@@ -18,7 +18,6 @@ const STUDENT_PROGRESS_GET_RPC = `${SUPABASE_URL}/rest/v1/rpc/get_student_progre
 const STUDENT_PROGRESS_UPSERT_RPC = `${SUPABASE_URL}/rest/v1/rpc/upsert_student_progress`;
 const VERIFY_TEACHER_CODE_RPC = `${SUPABASE_URL}/rest/v1/rpc/verify_teacher_code`;
 const VERIFY_TERM_CODE_RPC = `${SUPABASE_URL}/rest/v1/rpc/verify_term_code`;
-const FALLBACK_TERM_CODE = 'LERUM27';
 const TEACHER_CODES_ENDPOINT = `${SUPABASE_URL}/rest/v1/teacher_codes`;
 const TEACHER_LOGIN_LOGS_ENDPOINT = `${SUPABASE_URL}/rest/v1/teacher_login_logs`;
 const VISIT_SESSION_KEY = 'math_app_visit_counted';
@@ -244,10 +243,9 @@ export async function verifyTermCode(rawCode: string): Promise<boolean> {
     throw new Error('Ange terminskoden du fått av din lärare.');
   }
 
-  let matchedTermCode = false;
-
+  let res: Response;
   try {
-    const res = await fetch(VERIFY_TERM_CODE_RPC, {
+    res = await fetch(VERIFY_TERM_CODE_RPC, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_ANON_KEY,
@@ -255,18 +253,23 @@ export async function verifyTermCode(rawCode: string): Promise<boolean> {
       },
       body: JSON.stringify({ p_code: cleanCode }),
     });
-
-    if (res.ok) {
-      const result = await res.json();
-      matchedTermCode = result === true || result?.valid === true;
-    } else if (res.status === 404) {
-      matchedTermCode = cleanCode === FALLBACK_TERM_CODE.toUpperCase();
-    }
   } catch {
-    matchedTermCode = cleanCode === FALLBACK_TERM_CODE.toUpperCase();
+    throw new Error(
+      'Kunde inte ansluta till Supabase för att kontrollera koden.'
+    );
   }
 
-  if (matchedTermCode) {
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new Error(
+        'Funktionen verify_term_code saknas i Supabase. Kontrollera SQL-funktionen.'
+      );
+    }
+    throw new Error(`Kunde inte kontrollera terminskoden (${res.status}).`);
+  }
+
+  const result = await res.json();
+  if (result === true || result?.valid === true) {
     return true;
   }
 
