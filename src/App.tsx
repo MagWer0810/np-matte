@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -674,6 +682,62 @@ export default function App() {
     setActiveTab('home');
   };
 
+  const courseBarRef = useRef<HTMLDivElement | null>(null);
+  const [courseScrollFade, setCourseScrollFade] = useState({
+    left: false,
+    right: false,
+  });
+
+  const updateCourseScrollFade = useCallback(() => {
+    const el = courseBarRef.current;
+    if (!el) return;
+    const tolerance = 2;
+    const canScrollLeft = el.scrollLeft > tolerance;
+    const canScrollRight =
+      el.scrollLeft + el.clientWidth < el.scrollWidth - tolerance;
+    setCourseScrollFade((prev) =>
+      prev.left === canScrollLeft && prev.right === canScrollRight
+        ? prev
+        : { left: canScrollLeft, right: canScrollRight }
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!isAppUnlocked || isLockedStudentMode) return;
+    const el = courseBarRef.current;
+    if (!el) return;
+
+    updateCourseScrollFade();
+    const rafId = window.requestAnimationFrame(updateCourseScrollFade);
+
+    window.addEventListener('resize', updateCourseScrollFade);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(updateCourseScrollFade)
+        : null;
+    resizeObserver?.observe(el);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', updateCourseScrollFade);
+      resizeObserver?.disconnect();
+    };
+  }, [
+    isAppUnlocked,
+    isLockedStudentMode,
+    taskCountsByCourse,
+    updateCourseScrollFade,
+  ]);
+
+  const courseMaskImage =
+    courseScrollFade.left && courseScrollFade.right
+      ? 'linear-gradient(to right, transparent, black 2.5rem, black calc(100% - 2.5rem), transparent)'
+      : courseScrollFade.right
+        ? 'linear-gradient(to right, black calc(100% - 2.5rem), transparent)'
+        : courseScrollFade.left
+          ? 'linear-gradient(to right, transparent, black 2.5rem)'
+          : undefined;
+
   if (!isAppUnlocked) {
     if (checkingSavedTermCode) {
       return (
@@ -971,7 +1035,16 @@ export default function App() {
         {/* Kursväljare för de 8 gymnasiekurserna */}
         {!isLockedStudentMode && (
           <div className="border-t border-white/15 bg-indigo-950/30">
-            <div className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden sm:px-6">
+            <div
+              ref={courseBarRef}
+              onScroll={updateCourseScrollFade}
+              style={
+                courseMaskImage
+                  ? { maskImage: courseMaskImage, WebkitMaskImage: courseMaskImage }
+                  : undefined
+              }
+              className="mx-auto flex max-w-6xl items-center gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden sm:px-6"
+            >
               <span className="mr-1 shrink-0 text-[11px] font-semibold uppercase tracking-wider text-indigo-200">
                 Kurs:
               </span>
