@@ -197,7 +197,10 @@ export default function TaskCard({
     [task.prompt]
   );
   const isCheckboxTask = Boolean(parsedCheckboxes);
-  const hasShortAnswer = Boolean(task.shortAnswer?.trim());
+  const trimmedShortAnswer = (task.shortAnswer ?? '').trim();
+const hasShortAnswer =
+  Boolean(trimmedShortAnswer) &&
+  !/^se\s+lösningsförslag/i.test(trimmedShortAnswer.replace(/\$+/g, '').trim());
   const [internalSelectedCheckboxes, setInternalSelectedCheckboxes] = useState<
     string[]
   >([]);
