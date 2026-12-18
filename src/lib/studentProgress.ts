@@ -1,4 +1,4 @@
-import type { MathTask } from '../types';
+import type { CourseName, MathTask } from '../types';
 import { getTaskSubtopic } from './subtopicClassifier';
 import {
   fetchRemoteStudentProgress,
@@ -352,7 +352,8 @@ export function clearCourseTaskProgress(taskIds: string[]): void {
 export function getCourseWeaknesses(
   tasks: MathTask[],
   progressMap?: Record<string, TaskProgressStatus>,
-  maxCount = 3
+  maxCount = 3,
+  activeCourse?: CourseName
 ): SubtopicWeakness[] {
   if (tasks.length === 0) return [];
   const progress = progressMap ?? getAllTaskProgress();
@@ -374,7 +375,7 @@ export function getCourseWeaknesses(
   >();
 
   for (const task of tasks) {
-    const sub = getTaskSubtopic(task) || task.topic;
+    const sub = getTaskSubtopic(task, activeCourse) || task.topic;
     const existing = grouped.get(sub) ?? {
       subtopic: sub,
       topic: task.topic,

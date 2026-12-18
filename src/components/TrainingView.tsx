@@ -357,8 +357,8 @@ export default function TrainingView({
   );
 
   const weaknesses = useMemo(
-    () => getCourseWeaknesses(sharedTasks, progressMap, 3),
-    [sharedTasks, progressMap]
+    () => getCourseWeaknesses(sharedTasks, progressMap, 3, activeCourse),
+    [sharedTasks, progressMap, activeCourse]
   );
 
   const matchesCalculatorFilter = (
@@ -389,7 +389,7 @@ export default function TrainingView({
 
     for (const t of baseTasks) {
       if (topic !== 'Alla' && t.topic !== topic) continue;
-      const st = getTaskSubtopic(t);
+      const st = getTaskSubtopic(t, activeCourse);
       if (!st) continue;
 
       totalCounts.set(st, (totalCounts.get(st) ?? 0) + 1);
@@ -412,7 +412,7 @@ export default function TrainingView({
       .filter((item) => item.count > 0 || item.name === subtopic)
       .sort((a, b) => a.name.localeCompare(b.name, 'sv'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sharedTasks, topic, part, calculatorFilter, level, statusFilter, subtopic]);
+  }, [sharedTasks, topic, part, calculatorFilter, level, statusFilter, subtopic, activeCourse]);
 
   // Läs in sparat läge när användaren byter kurs
   useEffect(() => {
@@ -482,7 +482,8 @@ export default function TrainingView({
     const currentWeaknesses = getCourseWeaknesses(
       sharedTasks,
       currentProgress,
-      3
+      3,
+      activeCourse
     );
 
     const desiredCount = opts?.targetCount ?? count;
@@ -514,7 +515,7 @@ export default function TrainingView({
     const weakSubtopics = new Set(currentWeaknesses.map((w) => w.subtopic));
     const pool = sharedTasks.filter(
       (t) =>
-        weakSubtopics.has(getTaskSubtopic(t)) &&
+        weakSubtopics.has(getTaskSubtopic(t, activeCourse)) &&
         matchesLevelFilter(t, desiredLevel)
     );
 
@@ -563,7 +564,7 @@ export default function TrainingView({
       if (p !== 'Alla' && normalizeExamPart(task.part) !== p) return false;
       if (!matchesCalculatorFilter(task, c)) return false;
       if (t !== 'Alla' && task.topic !== t) return false;
-      if (st !== 'Alla' && getTaskSubtopic(task) !== st) return false;
+      if (st !== 'Alla' && getTaskSubtopic(task, activeCourse) !== st) return false;
       if (!matchesLevelFilter(task, lv)) return false;
       return true;
     });
@@ -620,7 +621,7 @@ export default function TrainingView({
       .filter(
         (t) =>
           opts.targetSubtopic === 'Alla' ||
-          getTaskSubtopic(t) === opts.targetSubtopic
+          getTaskSubtopic(t, activeCourse) === opts.targetSubtopic
       )
       .filter((t) => matchesLevelFilter(t, opts.targetLevel))
       .map((t) => ({
@@ -974,10 +975,11 @@ export default function TrainingView({
         </div>
       )}
 
-      {sharedTasks.length > 0 && (
+{sharedTasks.length > 0 && (
         <div className="no-print">
           <StudentProgressSummary
             tasks={sharedTasks}
+            course={activeCourse}
             statusFilter={statusFilter}
             onStatusFilterChange={handleStatusFilterChange}
             weaknessModeActive={weaknessMode}

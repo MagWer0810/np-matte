@@ -13,7 +13,7 @@ import {
   X,
   Target,
 } from 'lucide-react';
-import type { MathTask } from '../types';
+import type { CourseName, MathTask } from '../types';
 import {
   getAllTaskProgress,
   clearCourseTaskProgress,
@@ -32,6 +32,7 @@ import {
 
 interface Props {
   tasks: MathTask[];
+  course?: CourseName;
   statusFilter: ProgressFilter;
   onStatusFilterChange: (next: ProgressFilter) => void;
   weaknessModeActive?: boolean;
@@ -87,6 +88,7 @@ function LinkIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
 
 export default function StudentProgressSummary({
   tasks,
+  course,
   statusFilter,
   onStatusFilterChange,
   weaknessModeActive,
@@ -209,8 +211,8 @@ export default function StudentProgressSummary({
   }, [tasks, progressMap]);
 
   const weaknesses = useMemo(
-    () => getCourseWeaknesses(tasks, progressMap, 3),
-    [tasks, progressMap]
+    () => getCourseWeaknesses(tasks, progressMap, 3, course),
+    [tasks, progressMap, course]
   );
 
   const handleReset = () => {

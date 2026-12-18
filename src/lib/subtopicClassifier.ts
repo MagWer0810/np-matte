@@ -451,11 +451,17 @@ function classifyTaskText(
     ) {
       return 'Rotekvationer';
     }
-    if (
-      isAllowed('Absolutbelopp') &&
-      (/\b(?:absolutbelopp)\b/.test(text) || /\|[^|]+\|/.test(text))
-    ) {
-      return 'Absolutbelopp';
+    if (isAllowed('Absolutbelopp')) {
+      const textWithoutDerivMag = text
+        .replace(/\\(?:left|right)\s*\|/g, '|')
+        .replace(/\|\s*[a-zåäö]\s*'+?\s*\([^|()]*\)\s*\|/g, '');
+      if (
+        /\babsolutbelopp/.test(text) ||
+        /\\vert\b/.test(text) ||
+        /\|[^|\n]+\|/.test(textWithoutDerivMag)
+      ) {
+        return 'Absolutbelopp';
+      }
     }
     if (
       isAllowed('Polynom & rationella uttryck') &&
@@ -768,12 +774,14 @@ export function getTaskSubtopic(
   task: Pick<
     MathTask,
     'course' | 'topic' | 'subtopic' | 'prompt' | 'solution' | 'shortAnswer'
-  >
+  >,
+  activeCourse?: CourseName
 ): string {
   const topic = (task.topic ?? '').trim();
   const explicit = (task.subtopic ?? '').trim();
-  const courseAllowed = task.course
-    ? COURSE_TOPIC_SUBTOPICS[task.course]?.[topic]
+  const effectiveCourse = activeCourse ?? task.course;
+  const courseAllowed = effectiveCourse
+    ? COURSE_TOPIC_SUBTOPICS[effectiveCourse]?.[topic]
     : undefined;
 
   if (courseAllowed && courseAllowed.length > 0) {

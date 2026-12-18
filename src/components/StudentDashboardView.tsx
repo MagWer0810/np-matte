@@ -349,8 +349,8 @@ export default function StudentDashboardView({
   );
 
   const weaknesses = useMemo(
-    () => getCourseWeaknesses(courseTasks, progressMap, 3),
-    [courseTasks, progressMap]
+    () => getCourseWeaknesses(courseTasks, progressMap, 3, activeCourse),
+    [courseTasks, progressMap, activeCourse]
   );
 
   // Filtrerad provhistorik och betygsutveckling
@@ -469,7 +469,9 @@ export default function StudentDashboardView({
       );
 
       const subtopics = subtopicNames.map((stName) => {
-        const stTasks = matching.filter((t) => getTaskSubtopic(t) === stName);
+        const stTasks = matching.filter(
+          (t) => getTaskSubtopic(t, activeCourse) === stName
+        );
         const stDone = stTasks.filter((t) => progressMap[t.id] === 'done');
         const stReview = stTasks.filter((t) => progressMap[t.id] === 'review');
         return {
@@ -1521,7 +1523,10 @@ export default function StudentDashboardView({
                         {getTopicDisplayLabel(task.course, task.topic)}
                       </span>
                       <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800">
-                        {getTaskSubtopic(task)}
+                        {getTaskSubtopic(
+                          task,
+                          showAllCoursesQueue ? task.course : activeCourse
+                        )}
                       </span>
                       <span className="rounded-full bg-purple-50 px-2 py-0.5 font-bold text-purple-800">
                         Nivå {task.level} ({task.points.e}/{task.points.c}/

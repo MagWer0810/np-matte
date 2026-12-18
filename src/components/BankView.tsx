@@ -899,20 +899,23 @@ export default function BankView({
     const counts = new Map<string, number>();
     for (const t of builderCourseTasks) {
       if (builderTopic !== 'ALL' && t.topic !== builderTopic) continue;
-      const st = getTaskSubtopic(t);
+      const st = getTaskSubtopic(t, builderCourse);
       if (!st) continue;
       counts.set(st, (counts.get(st) ?? 0) + 1);
     }
     return Array.from(counts.entries())
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => a.name.localeCompare(b.name, 'sv'));
-  }, [builderCourseTasks, builderTopic]);
+  }, [builderCourseTasks, builderTopic, builderCourse]);
 
   const builderFilteredPool = useMemo(() => {
     return builderCourseTasks.filter((t) => {
       if (builderOnlyExamBank && !t.isExamOnly) return false;
       if (builderTopic !== 'ALL' && t.topic !== builderTopic) return false;
-      if (builderSubtopic !== 'ALL' && getTaskSubtopic(t) !== builderSubtopic) {
+      if (
+        builderSubtopic !== 'ALL' &&
+        getTaskSubtopic(t, builderCourse) !== builderSubtopic
+      ) {
         return false;
       }
       if (builderPart !== 'ALL' && normalizeExamPart(t.part) !== builderPart) {
@@ -926,6 +929,7 @@ export default function BankView({
     builderTopic,
     builderSubtopic,
     builderPart,
+    builderCourse,
   ]);
 
   const builderAvailableLevelCounts = useMemo(() => {
@@ -1197,7 +1201,7 @@ export default function BankView({
 
       const cleanOrig = normalizeTask(origTask);
       const origCourse = item.course || origTask.course || activeCourse;
-      const origSubtopic = getTaskSubtopic(origTask);
+      const origSubtopic = getTaskSubtopic(origTask, origCourse);
       const origLevel = cleanOrig.level;
       const origPart = normalizeExamPart(origTask.part);
 
@@ -1217,7 +1221,7 @@ export default function BankView({
             },
             origCourse
           ) &&
-          getTaskSubtopic(cand) === origSubtopic &&
+          getTaskSubtopic(cand, origCourse) === origSubtopic &&
           normalizeTask(cand).level === origLevel &&
           normalizeExamPart(cand.part) === origPart
       );
@@ -1235,7 +1239,7 @@ export default function BankView({
                   },
                   origCourse
                 ) &&
-                getTaskSubtopic(cand) === origSubtopic &&
+                getTaskSubtopic(cand, origCourse) === origSubtopic &&
                 normalizeTask(cand).level === origLevel
             );
 
@@ -1245,7 +1249,7 @@ export default function BankView({
           ? exactCourseSubtopicLevel
           : unusedCandidates.filter(
               (cand) =>
-                getTaskSubtopic(cand) === origSubtopic &&
+                getTaskSubtopic(cand, origCourse) === origSubtopic &&
                 normalizeTask(cand).level === origLevel
             );
 
@@ -1416,7 +1420,9 @@ export default function BankView({
       );
 
       const subtopics = subtopicNames.map((stName) => {
-        const stTasks = matching.filter((t) => getTaskSubtopic(t) === stName);
+        const stTasks = matching.filter(
+          (t) => getTaskSubtopic(t, activeCourse) === stName
+        );
         return {
           name: stName,
           e: stTasks.filter((t) => t.level === 'E').length,
@@ -1506,14 +1512,14 @@ export default function BankView({
     const counts = new Map<string, number>();
     for (const t of sharedTasks) {
       if (topicFilter !== 'ALL' && t.topic !== topicFilter) continue;
-      const st = getTaskSubtopic(t);
+      const st = getTaskSubtopic(t, activeCourse);
       if (!st) continue;
       counts.set(st, (counts.get(st) ?? 0) + 1);
     }
     return Array.from(counts.entries())
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => a.name.localeCompare(b.name, 'sv'));
-  }, [sharedTasks, topicFilter]);
+  }, [sharedTasks, topicFilter, activeCourse]);
 
   // Sökning på kurs-ID (Ma1c-80HOX), kort-ID (#80HOX), databas-ID eller fritext samt filter
   const trimmedSearch = deferredSearchQuery.trim();
@@ -1596,7 +1602,10 @@ export default function BankView({
         return false;
       }
       if (topicFilter !== 'ALL' && t.topic !== topicFilter) return false;
-      if (subtopicFilter !== 'ALL' && getTaskSubtopic(t) !== subtopicFilter) {
+      if (
+        subtopicFilter !== 'ALL' &&
+        getTaskSubtopic(t, activeCourse) !== subtopicFilter
+      ) {
         return false;
       }
       if (allowedLevels && !allowedLevels.includes(t.level)) {
@@ -1617,6 +1626,7 @@ export default function BankView({
     topicFilter,
     subtopicFilter,
     levelFilter,
+    activeCourse,
   ]);
 
   const activeFilterSummary = useMemo(() => {
@@ -4813,7 +4823,7 @@ export default function BankView({
                             {getTopicDisplayLabel(t.course, clean.topic)}
                           </span>
                           <span className="shrink-0 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800 ring-1 ring-sky-200">
-                            {getTaskSubtopic(t)}
+                            {getTaskSubtopic(t, builderCourse)}
                           </span>
                           <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-bold text-indigo-800">
                             Nivå {clean.level} ({clean.points.e}/
@@ -6155,8 +6165,8 @@ export default function BankView({
                       )}
                       {isAutoSubtopic ? (
                         <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold text-sky-800">
-                          Auto-moment: {getTaskSubtopic(task)}
-                        </span>
+                        Auto-moment: {getTaskSubtopic(task, isSearching ? task.course : activeCourse)}
+                      </span>
                       ) : (
                         <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                           Moment: {task.subtopic}
