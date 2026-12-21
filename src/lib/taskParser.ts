@@ -1060,16 +1060,15 @@ När en uppgift kräver en graf, skuggad yta mellan kurvor, en triangel med vink
 }
 \`\`\`
 
-2. Triangel / sluttande plan (använd "right": true för rät vinkel och valfritt "altitude": { "label": "h" }):
-VIKTIGT FÖR FYSIK (sluttande plan): Använd endast "type": "triangle" för att rita själva LUTNINGSPLANET (t.ex. med vinkeln mot horisontalplanet, som "25°", och "right": true). Skriv ALDRIG kraftbeteckningar (F_g, F_N, F_p) som sidonamn på triangeln – låt eleven själv rita kraftuppdelningen.
+2. Triangel med sidor, vinklar (använd "right": true för rät vinkel och valfritt "altitude": { "label": "h" }):
 \`\`\`figur
 {
   "type": "triangle",
-  "sas": { "b": 7, "c": 9, "angleA": 25 },
-  "sideLabels": { "b": "", "c": "", "a": "h" },
+  "sas": { "b": 7, "c": 9, "angleA": 42 },
+  "sideLabels": { "b": "7,0 cm", "c": "9,0 cm", "a": "x" },
   "angles": [
-    { "vertex": "A", "label": "25°" },
-    { "vertex": "C", "right": true }
+    { "vertex": "A", "label": "42°" },
+    { "vertex": "B", "label": "v" }
   ]
 }
 \`\`\`
