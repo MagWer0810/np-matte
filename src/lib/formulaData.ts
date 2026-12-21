@@ -328,6 +328,11 @@ export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
             '$$(a + b)^2 = a^2 + 2ab + b^2$$\n$$(a - b)^2 = a^2 - 2ab + b^2$$\n$$(a + b)(a - b) = a^2 - b^2$$',
         },
         {
+          name: 'Kubikregler och kuber',
+          formula:
+            '$$(a + b)^3 = a^3 + 3a^2b + 3ab^2 + b^3$$\n$$(a - b)^3 = a^3 - 3a^2b + 3ab^2 - b^3$$\n$$a^3 + b^3 = (a + b)(a^2 - ab + b^2)$$\n$$a^3 - b^3 = (a - b)(a^2 + ab + b^2)$$',
+        },
+        {
           name: 'Rationella uttryck',
           formula:
             'Kvoten $\\dfrac{P(x)}{Q(x)}$ är ej definierad då $Q(x) = 0$.',
@@ -341,12 +346,12 @@ export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
         {
           name: 'Ändringskvot och derivatans definition',
           formula:
-            '$$f\'(x) = \\lim_{h \\to 0} \\dfrac{f(x + h) - f(x)}{h}$$',
+            '$$f\'(a) = \\lim_{h \\to 0} \\dfrac{f(a + h) - f(a)}{h}$$\n$$f\'(a) = \\lim_{x \\to a} \\dfrac{f(x) - f(a)}{x - a}$$',
         },
         {
           name: 'Deriveringsregler',
           formula:
-            '$$D(x^n) = n x^{n-1}, \\qquad D(e^{kx}) = k e^{kx}$$\n$$D(a^x) = a^x \\ln a \\quad (a > 0)$$',
+            '$$D(x^n) = n x^{n-1}$$\n$$D\\left(\\dfrac{1}{x}\\right) = -\\dfrac{1}{x^2}$$\n$$D(a^x) = a^x \\ln a \\quad (a > 0)$$\n$$D(e^x) = e^x$$\n$$D(e^{kx}) = k e^{kx}$$\n$$D(k \\cdot f(x)) = k \\cdot f\'(x)$$\n$$D(f(x) + g(x)) = f\'(x) + g\'(x)$$',
           note: 'För den naturliga logaritmen gäller $y = e^x \\Leftrightarrow x = \\ln y$ och $\\ln e = 1$.',
         },
       ],
@@ -363,7 +368,7 @@ export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
         {
           name: 'Grundläggande primitiva funktioner',
           formula:
-            '$$f(x) = x^n \\Rightarrow F(x) = \\dfrac{x^{n+1}}{n+1} + C \\; (n \\neq -1)$$\n$$f(x) = e^{kx} \\Rightarrow F(x) = \\dfrac{e^{kx}}{k} + C$$',
+            '$$f(x) = k \\Rightarrow F(x) = kx + C$$\n$$f(x) = x^n \\Rightarrow F(x) = \\dfrac{x^{n+1}}{n+1} + C \\; (n \\neq -1)$$\n$$f(x) = a^x \\Rightarrow F(x) = \\dfrac{a^x}{\\ln a} + C \\; (a > 0, \\; a \\neq 1)$$\n$$f(x) = e^x \\Rightarrow F(x) = e^x + C$$\n$$f(x) = e^{kx} \\Rightarrow F(x) = \\dfrac{e^{kx}}{k} + C$$',
         },
         {
           name: 'Area mellan två kurvor',
@@ -380,9 +385,14 @@ export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
       title: 'Algebra och polynom',
       items: [
         {
-          name: 'Faktorsatsen',
+          name: 'Kvadreringsreglerna och konjugatregeln',
           formula:
-            '$P(a) = 0 \\Leftrightarrow (x - a)$ är en faktor i polynomet $P(x)$.',
+            '$$(a + b)^2 = a^2 + 2ab + b^2$$\n$$(a - b)^2 = a^2 - 2ab + b^2$$\n$$(a + b)(a - b) = a^2 - b^2$$',
+        },
+        {
+          name: 'Kubikregler och kuber',
+          formula:
+            '$$(a + b)^3 = a^3 + 3a^2b + 3ab^2 + b^3$$\n$$(a - b)^3 = a^3 - 3a^2b + 3ab^2 - b^3$$\n$$a^3 + b^3 = (a + b)(a^2 - ab + b^2)$$\n$$a^3 - b^3 = (a - b)(a^2 + ab + b^2)$$',
         },
         {
           name: 'Rationella uttryck',
@@ -398,7 +408,7 @@ export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
         {
           name: 'Trigonometriska ettan & tangens',
           formula:
-            '$$\\sin^2 v + \\cos^2 v = 1, \\qquad \\tan v = \\dfrac{\\sin v}{\\cos v}$$',
+            '$$\\sin^2 v + \\cos^2 v = 1$$\n$$\\tan v = \\dfrac{\\sin v}{\\cos v}$$',
         },
         {
           name: 'Trigonometriska funktionsvärden',
@@ -426,12 +436,12 @@ export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
         {
           name: 'Ändringskvot och derivatans definition',
           formula:
-            '$$f\'(x) = \\lim_{h \\to 0} \\dfrac{f(x + h) - f(x)}{h}$$',
+            '$$f\'(a) = \\lim_{h \\to 0} \\dfrac{f(a + h) - f(a)}{h}$$\n$$f\'(a) = \\lim_{x \\to a} \\dfrac{f(x) - f(a)}{x - a}$$',
         },
         {
           name: 'Deriveringsregler',
           formula:
-            '$$D(x^n) = n x^{n-1}, \\qquad D(e^{kx}) = k e^{kx}$$\n$$D(a^x) = a^x \\ln a \\quad (a > 0)$$',
+            '$$D(x^n) = n x^{n-1}$$\n$$D\\left(\\dfrac{1}{x}\\right) = -\\dfrac{1}{x^2}$$\n$$D(a^x) = a^x \\ln a \\quad (a > 0)$$\n$$D(e^x) = e^x$$\n$$D(e^{kx}) = k e^{kx}$$\n$$D(k \\cdot f(x)) = k \\cdot f\'(x)$$\n$$D(f(x) + g(x)) = f\'(x) + g\'(x)$$',
           note: 'För den naturliga logaritmen gäller $y = e^x \\Leftrightarrow x = \\ln y$ och $\\ln e = 1$.',
         },
       ],
@@ -448,7 +458,7 @@ export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
         {
           name: 'Grundläggande primitiva funktioner',
           formula:
-            '$$f(x) = x^n \\Rightarrow F(x) = \\dfrac{x^{n+1}}{n+1} + C \\; (n \\neq -1)$$\n$$f(x) = e^{kx} \\Rightarrow F(x) = \\dfrac{e^{kx}}{k} + C$$',
+            '$$f(x) = k \\Rightarrow F(x) = kx + C$$\n$$f(x) = x^n \\Rightarrow F(x) = \\dfrac{x^{n+1}}{n+1} + C \\; (n \\neq -1)$$\n$$f(x) = a^x \\Rightarrow F(x) = \\dfrac{a^x}{\\ln a} + C \\; (a > 0, \\; a \\neq 1)$$\n$$f(x) = e^x \\Rightarrow F(x) = e^x + C$$\n$$f(x) = e^{kx} \\Rightarrow F(x) = \\dfrac{e^{kx}}{k} + C$$',
         },
         {
           name: 'Area mellan två kurvor',
@@ -547,24 +557,13 @@ export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
       ],
     },
     {
-      title: 'Differentialekvationer',
-      items: [
-        {
-          name: 'Första ordningens linjära differentialekvation',
-          formula:
-            '$$y\' + ay = 0 \\Rightarrow y = C e^{-ax}$$\n$$y\' + ay = b \\Rightarrow y = C e^{-ax} + \\dfrac{b}{a}$$',
-          note: 'Gäller för konstanter $a \\neq 0$ och $b$.',
-        },
-        {
-          name: 'Andra ordningens homogena differentialekvation',
-          formula: '$$y\'\' + ay\' + by = 0$$',
-          note: 'Karakteristisk ekvation $r^2 + ar + b = 0$ med rötter $r_1, r_2$.',
-        },
-      ],
-    },
-    {
       title: 'Komplexa tal & polynomekvationer',
       items: [
+        {
+          name: 'Faktorsatsen',
+          formula:
+            '$P(a) = 0 \\Leftrightarrow (x - a)$ är en faktor i polynomet $P(x)$.',
+        },
         {
           name: 'Rektangulär form, konjugat och absolutbelopp',
           formula:
@@ -653,6 +652,22 @@ export const FORMULA_BY_COURSE: Record<CourseName, FormulaSection[]> = {
           name: 'De Morgans lagar',
           formula:
             '$$\\overline{A \\cup B} = \\overline{A} \\cap \\overline{B}, \\qquad \\overline{A \\cap B} = \\overline{A} \\cup \\overline{B}$$',
+        },
+      ],
+    },
+    {
+      title: 'Differentialekvationer',
+      items: [
+        {
+          name: 'Första ordningens linjära differentialekvation',
+          formula:
+            '$$y\' + ay = 0 \\Rightarrow y = C e^{-ax}$$\n$$y\' + ay = b \\Rightarrow y = C e^{-ax} + \\dfrac{b}{a}$$',
+          note: 'Gäller för konstanter $a \\neq 0$ och $b$.',
+        },
+        {
+          name: 'Andra ordningens homogena differentialekvation',
+          formula: '$$y\'\' + ay\' + by = 0$$',
+          note: 'Karakteristisk ekvation $r^2 + ar + b = 0$ med rötter $r_1, r_2$.',
         },
       ],
     },

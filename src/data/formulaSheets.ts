@@ -253,9 +253,9 @@ function detectCourseLevel(course?: string): 1 | 2 | 3 | 4 | 5 {
 
   // Gy25-kursnamn
   if (c.includes('fördjupning nivå 2')) return 5;
-  if (c.includes('fördjupning nivå 1') || c.includes('fördjupning')) return 4;
-  if (c.includes('fortsättning nivå 2')) return 3;
-  if (c.includes('fortsättning nivå 1') || c.includes('fortsättning')) return 2;
+  if (c.includes('fördjupning nivå 1') || c.includes('fördjupning')) return 5;
+  if (c.includes('fortsättning nivå 2')) return 4;
+  if (c.includes('fortsättning nivå 1') || c.includes('fortsättning')) return 3;
   if (c.includes('nivå 2')) return 2;
   if (c.includes('nivå 1')) return 1;
 
