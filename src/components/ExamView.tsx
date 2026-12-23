@@ -455,7 +455,7 @@ export default function ExamView({
   ]);
 
   useEffect(() => {
-    if (activeCustomExam || standaloneTeacherExam) return;
+    if (activeCustomExam || standaloneTeacherExam || preloadedCustomExam) return;
     setStarted(false);
     setExamPhase('taking');
     setIsPaused(false);
