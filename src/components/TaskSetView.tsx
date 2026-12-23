@@ -18,6 +18,8 @@ import {
 import type { CustomExamLaunchPayload } from './ExamView';
 import TaskCard, { formatTaskShortId } from './TaskCard';
 
+export type TaskSetPrintMode = 'student' | 'teacher_key' | 'full_grading';
+
 export interface SharedTaskSet {
   shortIds: string[];
   title: string;
@@ -26,6 +28,7 @@ export interface SharedTaskSet {
   durationMinutes?: number;
   calculatorMode?: 'auto' | 'allowed' | 'forbidden';
   gradeMatrix?: GradeThresholdRow[];
+  printMode?: TaskSetPrintMode;
 }
 
 interface Props {
@@ -55,7 +58,10 @@ export default function TaskSetView({
   onExit,
   onLaunchInSimulator,
 }: Props) {
-  const [printTeacherKey, setPrintTeacherKey] = useState<boolean>(false);
+  const [printMode, setPrintMode] = useState<TaskSetPrintMode>(
+    activeSet.printMode ?? 'student'
+  );
+  const isTeacherPrint = printMode !== 'student';
   const [includeQrOnPrint, setIncludeQrOnPrint] = useState<boolean>(
     !activeSet.lockAnswers
   );
@@ -127,17 +133,12 @@ export default function TaskSetView({
         ? 'Miniräknare tillåten'
         : 'Enligt respektive uppgift';
 
-  const handlePrintSet = (includeAnswers: boolean) => {
-    setPrintTeacherKey(includeAnswers);
-    const cleanup = () => {
-      setPrintTeacherKey(false);
-      window.removeEventListener('afterprint', cleanup);
-    };
-    window.addEventListener('afterprint', cleanup);
-    setTimeout(() => {
-      window.print();
-    }, 120);
-  };
+        const handlePrintSet = (mode: TaskSetPrintMode) => {
+          setPrintMode(mode);
+          setTimeout(() => {
+            window.print();
+          }, 120);
+        };
 
   const handleCopySetLink = () => {
     const url = buildShareableSetUrl(
@@ -178,9 +179,11 @@ export default function TaskSetView({
                 {resolvedSetTotals.a} ({totalSetPoints} p) ·{' '}
                 {activeSetDuration} min
               </span>
-              {printTeacherKey && (
+              {printMode !== 'student' && (
                 <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900">
-                  Lärarfacit & bedömning
+                  {printMode === 'teacher_key'
+                    ? 'Lärarfacit (kortfacit)'
+                    : 'Fullständigt bedömningsstöd'}
                 </span>
               )}
             </div>
@@ -229,24 +232,34 @@ export default function TaskSetView({
               </label>
             )}
 
-            <button
+<button
               type="button"
-              onClick={() => handlePrintSet(false)}
+              onClick={() => handlePrintSet('student')}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
             >
               <Printer className="h-3.5 w-3.5 text-indigo-600" />
-              <span>Skriv ut elevhäfte</span>
+              <span>Elevhäfte</span>
             </button>
 
             {(!activeSet.lockAnswers || activeSet.fromTeacherPreview) && (
-              <button
-                type="button"
-                onClick={() => handlePrintSet(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100"
-              >
-                <Printer className="h-3.5 w-3.5 text-amber-700" />
-                <span>Skriv ut lärarfacit</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => handlePrintSet('teacher_key')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                >
+                  <Printer className="h-3.5 w-3.5 text-amber-700" />
+                  <span>Lärarfacit</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePrintSet('full_grading')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-950 hover:bg-emerald-100"
+                >
+                  <Printer className="h-3.5 w-3.5 text-emerald-700" />
+                  <span>Bedömningsstöd</span>
+                </button>
+              </>
             )}
 
             <button
@@ -287,10 +300,12 @@ export default function TaskSetView({
       <div className="print-only mb-5 rounded-xl border-2 border-slate-800 p-4">
         <div className="flex items-start justify-between gap-4 border-b border-slate-400 pb-3">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-              {printTeacherKey
-                ? `LÄRARFACIT & BEDÖMNINGSANVISNING · ${selectedCourse.toUpperCase()}`
-                : `PROVHÄFTE / ÖVNINGSHÄFTE · ${selectedCourse.toUpperCase()}`}
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+              {printMode === 'teacher_key'
+                ? `LÄRARFACIT (KORTFACIT) · ${selectedCourse.toUpperCase()}`
+                : printMode === 'full_grading'
+                  ? `FULLSTÄNDIGT BEDÖMNINGSSTÖD · ${selectedCourse.toUpperCase()}`
+                  : `PROVHÄFTE / ÖVNINGSHÄFTE · ${selectedCourse.toUpperCase()}`}
             </div>
             <h2 className="mt-0.5 text-xl font-extrabold text-slate-950">
               {activeSet.title || 'Matematikuppgifter'}
@@ -304,7 +319,7 @@ export default function TaskSetView({
             </p>
           </div>
 
-          {!printTeacherKey && (
+          {!isTeacherPrint && (
             <div className="shrink-0 rounded-lg border border-slate-700 px-3.5 py-2 text-right">
               <div className="text-[10px] font-bold uppercase text-slate-600">
                 Resultat & Betyg
@@ -319,7 +334,7 @@ export default function TaskSetView({
           )}
         </div>
 
-        {!printTeacherKey ? (
+        {!isTeacherPrint ? (
           <>
             <div className="mt-3 grid grid-cols-3 gap-4 text-xs text-slate-900">
               <div>
@@ -487,10 +502,11 @@ export default function TaskSetView({
                   hideAnswers={
                     activeSet.lockAnswers && !activeSet.fromTeacherPreview
                   }
-                  forceShowAnswers={printTeacherKey}
+                  forceShowAnswers={isTeacherPrint}
+                  compactKeyOnly={printMode === 'teacher_key'}
                   showPrintQr={
                     includeQrOnPrint &&
-                    !printTeacherKey &&
+                    !isTeacherPrint &&
                     (!activeSet.lockAnswers ||
                       Boolean(activeSet.fromTeacherPreview))
                   }

@@ -952,6 +952,44 @@ export default function TrainingView({
     statusFilter !== 'ALL' ||
     weaknessMode ||
     Boolean(activeIdSearch);
+    const startQuickPreset = (opts: {
+      label: string;
+      targetLevel?: LevelFilter;
+      targetCalc?: CalculatorFilter;
+      targetPart?: ExamPart | 'Alla';
+      targetCount?: number;
+    }) => {
+      const nextPart = opts.targetPart ?? 'Alla';
+      const nextCalc = opts.targetCalc ?? 'ALL';
+      const nextLevel = opts.targetLevel ?? 'Alla';
+      const nextCount = opts.targetCount ?? 5;
+      const defaultSource = hasBuiltinTasks ? 'all' : 'shared';
+  
+      setPart(nextPart);
+      setCalculatorFilter(nextCalc);
+      setTopic('Alla');
+      setSubtopic('Alla');
+      setLevel(nextLevel);
+      setCount(nextCount);
+      setStatusFilter('ALL');
+      setSourceFilter(defaultSource);
+      setIdQuery('');
+      setActiveIdSearch('');
+      setWeaknessMode(false);
+      setReviewBroadenedNotice(false);
+      setActivePresetBanner(`${courseDef.shortTitle} → ${opts.label}`);
+  
+      runGenerationWithFilters({
+        targetPart: nextPart,
+        targetCalc: nextCalc,
+        targetTopic: 'Alla',
+        targetSubtopic: 'Alla',
+        targetLevel: nextLevel,
+        targetCount: nextCount,
+        targetStatus: 'ALL',
+        targetSource: defaultSource,
+      });
+    };
 
   return (
     <div className="space-y-6">
@@ -1032,6 +1070,61 @@ export default function TrainingView({
               {courseDef.badge}
             </span>
           </div>
+        </div>
+        {/* Snabbstartsknappar för att komma igång direkt */}
+        <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3.5">
+          <span className="mr-1 text-xs font-semibold text-slate-500">
+            Snabbstart:
+          </span>
+          <button
+            type="button"
+            onClick={() =>
+              startQuickPreset({
+                label: 'Blandat E-pass (5 st)',
+                targetLevel: 'E',
+              })
+            }
+            className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
+          >
+            Blandat E-pass
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              startQuickPreset({
+                label: 'Blandat C-pass (5 st)',
+                targetLevel: 'C',
+              })
+            }
+            className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+          >
+            Blandat C-pass
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              startQuickPreset({
+                label: 'Blandat A-pass (5 st)',
+                targetLevel: 'A',
+              })
+            }
+            className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-800 transition hover:bg-rose-100"
+          >
+            Blandat A-pass
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              startQuickPreset({
+                label: 'Utan räknare (5 st)',
+                targetCalc: 'FORBIDDEN',
+                targetPart: 'Delprov A',
+              })
+            }
+            className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-800 transition hover:bg-indigo-100"
+          >
+            Utan räknare
+          </button>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">

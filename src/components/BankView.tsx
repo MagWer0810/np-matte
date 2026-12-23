@@ -127,10 +127,13 @@ export {
   type GradeThresholdRow,
 };
 
+export type ExamPrintMode = 'student' | 'teacher_key' | 'full_grading';
+
 export interface ExamSetPrintMeta {
   durationMinutes: number;
   calculatorMode: ExamCalculatorMode;
   gradeMatrix: GradeThresholdRow[];
+  printMode?: ExamPrintMode;
 }
 
 export type QualityFilter =
@@ -499,6 +502,7 @@ export default function BankView({
   const [lockSetAnswers, setLockSetAnswers] = useState(false);
   const [examDurationMinutes, setExamDurationMinutes] = useState<number>(90);
   const [examCalcMode, setExamCalcMode] = useState<ExamCalculatorMode>('auto');
+  const [examPrintMode, setExamPrintMode] = useState<ExamPrintMode>('student');
   const [gradeOverrides, setGradeOverrides] = useState<
     Partial<Record<ExamGradeStep, Partial<GradeThresholdRow>>>
   >({});
@@ -5132,20 +5136,42 @@ export default function BankView({
                 </button>
 
                 {onPreviewSet && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onPreviewSet(examSetIds, examSetTitle, lockSetAnswers, {
-                        durationMinutes: examDurationMinutes,
-                        calculatorMode: examCalcMode,
-                        gradeMatrix: effectiveGradeMatrix,
-                      })
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                  >
-                    <Eye className="h-3.5 w-3.5 text-indigo-600" />
-                    <span>Förhandsgranska & skriv ut med försättsblad</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 p-1">
+                    <select
+                      value={examPrintMode}
+                      onChange={(e) =>
+                        setExamPrintMode(e.target.value as ExamPrintMode)
+                      }
+                      aria-label="Välj utskriftsläge"
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
+                    >
+                      <option value="student">Elevhäfte (endast uppgifter)</option>
+                      <option value="teacher_key">Lärarfacit (kortfacit + poäng)</option>
+                      <option value="full_grading">
+                        Fullständigt bedömningsstöd (lösning + bedömning)
+                      </option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPreviewSet(
+                          examSetIds,
+                          examSetTitle,
+                          examPrintMode === 'student' ? true : lockSetAnswers,
+                          {
+                            durationMinutes: examDurationMinutes,
+                            calculatorMode: examCalcMode,
+                            gradeMatrix: effectiveGradeMatrix,
+                            printMode: examPrintMode,
+                          }
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      <span>Öppna & skriv ut</span>
+                    </button>
+                  </div>
                 )}
               </div>
 

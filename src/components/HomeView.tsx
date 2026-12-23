@@ -103,11 +103,18 @@ export default function HomeView({
             </div>
             <div className="mt-1 text-xs font-medium text-indigo-900/80">
               NP-liknande uppgifter tillgängliga
+              {TASK_TEMPLATES.length > 0 && (
+                <span className="block text-[11px] font-normal text-indigo-800/80">
+                  ({sharedTasksCount} i molnet + {TASK_TEMPLATES.length} inbyggda mallar)
+                </span>
+              )}
             </div>
             <div className="mt-3 space-y-1 border-t border-indigo-200/70 pt-2.5 text-[11px] text-indigo-900/80">
               <div className="flex justify-between">
                 <span>Kurser i plattformen:</span>
-                <span className="font-bold">5 st (1c – Fördjupning)</span>
+                <span className="font-bold">
+                  {COURSE_CATALOG.length} st (1b – Fördjupning)
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>Provdelar:</span>
@@ -163,7 +170,7 @@ export default function HomeView({
         </div>
       </section>
 
-      {/* Alla 5 kurser */}
+      {/* Alla kurser */}
       <section ref={coursesSectionRef} className="space-y-4">
         <div>
           <h3 className="text-lg font-bold text-slate-900">

@@ -24,6 +24,7 @@ import {
   Square,
   ListChecks,
   Link,
+  Maximize2,
 } from 'lucide-react';
 import {
   COURSE_CATALOG,
@@ -82,6 +83,7 @@ export interface TaskCardProps {
   hideSelfCheck?: boolean;
   hideAnswers?: boolean;
   forceShowAnswers?: boolean;
+  compactKeyOnly?: boolean;
   showPrintQr?: boolean;
   // Lärar- & provbyggarprops (används i Uppgiftsbanken / BankView)
   onDelete?: (id: string) => void;
@@ -134,6 +136,7 @@ export default function TaskCard({
   hideSelfCheck = false,
   hideAnswers = false,
   forceShowAnswers = false,
+  compactKeyOnly = false,
   showPrintQr = false,
   onDelete,
   deleting = false,
@@ -155,6 +158,19 @@ export default function TaskCard({
   const [showCalculator, setShowCalculator] = useState(false);
   const [showFormulaSheet, setShowFormulaSheet] = useState(false);
   const [showFullFormulaSheet, setShowFullFormulaSheet] = useState(false);
+  const [showProjectorMode, setShowProjectorMode] = useState(false);
+  const [projShowHint, setProjShowHint] = useState(false);
+  const [projShowShortAnswer, setProjShowShortAnswer] = useState(false);
+  const [projShowSolution, setProjShowSolution] = useState(false);
+
+  useEffect(() => {
+    if (!showProjectorMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowProjectorMode(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showProjectorMode]);
 
   const displayTopicLabel = useMemo(
     () => getTopicDisplayLabel(task.course, task.topic),
@@ -167,16 +183,17 @@ export default function TaskCard({
   );
 
   const [showHint, setShowHint] = useState(
-    !hideAnswers && Boolean(forceShowAnswers && task.hint)
+    !hideAnswers && Boolean(forceShowAnswers && !compactKeyOnly && task.hint)
   );
   const [showShortAnswer, setShowShortAnswer] = useState(
     !hideAnswers && Boolean(forceShowAnswers && task.shortAnswer)
   );
   const [showSolution, setShowSolution] = useState(
-    !hideAnswers && (defaultShowSolution || Boolean(forceShowAnswers))
+    !hideAnswers &&
+      (defaultShowSolution || Boolean(forceShowAnswers && !compactKeyOnly))
   );
   const [showGrading, setShowGrading] = useState(
-    !hideAnswers && Boolean(forceShowAnswers && task.grading)
+    !hideAnswers && Boolean(forceShowAnswers && !compactKeyOnly && task.grading)
   );
 
   // Bevisläge (självskattning med checklista)
@@ -299,12 +316,19 @@ const hasShortAnswer =
       setShowGrading(false);
       setProofReviewOpen(false);
     } else if (forceShowAnswers) {
-      if (task.hint) setShowHint(true);
-      if (task.shortAnswer) setShowShortAnswer(true);
-      setShowSolution(true);
-      if (task.grading) setShowGrading(true);
+      setShowHint(!compactKeyOnly && Boolean(task.hint));
+      setShowShortAnswer(Boolean(task.shortAnswer));
+      setShowSolution(!compactKeyOnly);
+      setShowGrading(!compactKeyOnly && Boolean(task.grading));
     }
-  }, [hideAnswers, forceShowAnswers, task.hint, task.shortAnswer, task.grading]);
+  }, [
+    hideAnswers,
+    forceShowAnswers,
+    compactKeyOnly,
+    task.hint,
+    task.shortAnswer,
+    task.grading,
+  ]);
 
   useEffect(() => {
     if (isSolved) {
@@ -728,6 +752,19 @@ const hasShortAnswer =
                 <span>Redigera</span>
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                setProjShowHint(false);
+                setProjShowShortAnswer(false);
+                setProjShowSolution(false);
+                setShowProjectorMode(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-800 transition hover:bg-indigo-100"
+            >
+              <Maximize2 className="h-3.5 w-3.5 text-indigo-600" />
+              <span>Projektorläge</span>
+            </button>
           </div>
 
           {onDelete && (
@@ -1843,6 +1880,131 @@ const hasShortAnswer =
             </>
           )}
         </>
+      )}
+      {showProjectorMode && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col bg-white text-slate-900 no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Projektorläge – Uppgift ${index + 1}`}
+        >
+          {/* Topplist */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-4">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="rounded-lg bg-indigo-600 px-3 py-1 text-sm font-bold text-white">
+                Uppgift {index + 1}
+              </span>
+              <span className="font-mono text-sm font-semibold text-slate-600">
+                {shortId}
+              </span>
+              <span className="rounded-lg bg-slate-200/80 px-2.5 py-1 text-sm font-semibold text-slate-800">
+                {displayPart}
+              </span>
+              <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-sm font-bold text-indigo-900">
+                Nivå {task.level} ({pointsSummary})
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowProjectorMode(false)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-2xs transition hover:bg-slate-100"
+            >
+              <X className="h-4 w-4" />
+              <span>Stäng (Esc)</span>
+            </button>
+          </div>
+
+          {/* Själva uppgiften i stor text */}
+          <div className="flex-1 overflow-y-auto px-6 py-10 sm:px-12 lg:px-24">
+            <div className="mx-auto max-w-4xl space-y-8">
+              <div className="text-xl leading-relaxed text-slate-900 sm:text-2xl">
+                <PromptContent prompt={task.prompt} />
+              </div>
+
+              {projShowHint && task.hint && (
+                <div className="rounded-2xl border border-purple-200 bg-purple-50/70 p-6 text-lg text-purple-950">
+                  <div className="mb-2 text-sm font-bold uppercase tracking-wide text-purple-800">
+                    Ledtråd
+                  </div>
+                  <PromptContent prompt={task.hint} className="leading-relaxed" />
+                </div>
+              )}
+
+              {projShowShortAnswer && task.shortAnswer && (
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 text-xl text-emerald-950">
+                  <div className="mb-2 text-sm font-bold uppercase tracking-wide text-emerald-800">
+                    Kortfacit
+                  </div>
+                  <MathText
+                    text={task.shortAnswer
+                      .replace(
+                        /(?:^|\r?\n|\s+)(?:\*\*|__)?(?:Ledtråd|Hint|Bedömningsanvisning|Kommentar)(?:\*\*|__)?\s*:[\s\S]*$/i,
+                        ''
+                      )
+                      .trim()}
+                  />
+                </div>
+              )}
+
+              {projShowSolution && task.solution && (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 text-lg text-slate-900">
+                  <div className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-600">
+                    Lösningsförslag
+                  </div>
+                  <PromptContent
+                    prompt={task.solution}
+                    className="leading-relaxed"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Nederlist med knappar för att visa steg för steg */}
+          <div className="flex flex-wrap items-center justify-center gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4">
+            {task.hint && (
+              <button
+                type="button"
+                onClick={() => setProjShowHint((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-xl border border-purple-300 bg-purple-50 px-4 py-2.5 text-sm font-semibold text-purple-900 transition hover:bg-purple-100"
+              >
+                <Lightbulb className="h-4 w-4 text-purple-600" />
+                <span>{projShowHint ? 'Dölj ledtråd' : 'Visa ledtråd'}</span>
+              </button>
+            )}
+            {task.shortAnswer && (
+              <button
+                type="button"
+                onClick={() => setProjShowShortAnswer((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-100"
+              >
+                {projShowShortAnswer ? (
+                  <EyeOff className="h-4 w-4 text-emerald-700" />
+                ) : (
+                  <Eye className="h-4 w-4 text-emerald-700" />
+                )}
+                <span>
+                  {projShowShortAnswer ? 'Dölj kortfacit' : 'Visa kortfacit'}
+                </span>
+              </button>
+            )}
+            {task.solution && (
+              <button
+                type="button"
+                onClick={() => setProjShowSolution((v) => !v)}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-100"
+              >
+                <ChevronDown className="h-4 w-4 text-slate-600" />
+                <span>
+                  {projShowSolution
+                    ? 'Dölj lösningsförslag'
+                    : 'Visa lösningsförslag'}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
       )}
     </article>
   );
