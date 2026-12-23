@@ -1963,6 +1963,56 @@ export default function BankView({
       setBusy(false);
     }
   };
+  const handleCopyMissingHintsPrompt = async () => {
+    const missing = sharedTasks
+      .filter((t) => !t.hint || !t.hint.trim())
+      .slice(0, 10);
+
+    if (missing.length === 0) {
+      setStatusMsg('Alla uppgifter i den här kursen har redan en ledtråd!');
+      return;
+    }
+
+    const itemsText = missing
+      .map((t, i) => {
+        const clean = normalizeTask(t);
+        const sid = formatTaskShortId(t);
+        return [
+          `--- UPPGIFT ${i + 1} (${sid}) ---`,
+          `Fråga: ${clean.prompt.trim()}`,
+          clean.shortAnswer ? `Kortfacit: ${clean.shortAnswer.trim()}` : '',
+          clean.solution ? `Lösning: ${clean.solution.trim()}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+      })
+      .join('\n\n');
+
+    const prompt = [
+      `UPPDRAG: Skriv en kort, hjälpsam LEDTRÅD (1–2 meningar) till var och en av de ${missing.length} matematikuppgifterna nedan.`,
+      '',
+      'REGLER:',
+      '- Ge en knuff i rätt riktning (t.ex. vilken formel, metod eller första steg eleven ska testa).',
+      '- Avslöja INTE svaret eller hela uträkningen.',
+      '- Använd KaTeX ($ ... $) för matematiska uttryck.',
+      '- Svara i exakt detta format för varje uppgift (utan extra småprat):',
+      '  #Uppgifts-ID: Ledtrådstext',
+      '',
+      itemsText,
+    ].join('\n');
+
+    const copied = await copyTextSafely(prompt);
+    if (copied) {
+      setStatusMsg(
+        `AI-prompt med ${missing.length} uppgifter som saknar ledtråd kopierades till urklipp!`
+      );
+      setErrorMsg('');
+    } else {
+      setErrorMsg(
+        'Webbläsaren blockerade automatisk kopiering till urklipp.'
+      );
+    }
+  };
 
   const handleCreateAiParallelTask = async (task: MathTask) => {
     const shortId = formatTaskShortId(task);
@@ -5606,6 +5656,20 @@ export default function BankView({
                   {qualityCounts.missingHint}
                 </span>
               </button>
+              {qualityFilter === 'MISSING_HINT' &&
+                qualityCounts.missingHint > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleCopyMissingHintsPrompt}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-900 transition hover:bg-indigo-100"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                    <span>
+                      Kopiera AI-prompt (
+                      {Math.min(10, qualityCounts.missingHint)} st)
+                    </span>
+                  </button>
+                )}
 
               <button
                 type="button"

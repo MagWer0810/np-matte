@@ -1242,7 +1242,7 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 'exam' && (
+{activeTab === 'exam' && (
                 <ExamView
                   sharedTasks={courseTasks}
                   allTasks={sharedTasks}
@@ -1257,6 +1257,11 @@ export default function App() {
                   onTasksSyncedFallback={(fresh) => {
                     setSharedTasks(fresh);
                     setHasFullBank(true);
+                  }}
+                  onPracticeTopic={(topic) => {
+                    setTrainingPreset(null);
+                    setPracticeRequest({ topic, seq: Date.now() });
+                    setActiveTab('training');
                   }}
                 />
               )}

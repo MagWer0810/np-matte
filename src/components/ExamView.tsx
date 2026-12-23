@@ -82,6 +82,7 @@ interface Props {
   onExitStandaloneExam?: () => void;
   onExamCourseResolved?: (course: CourseName) => void;
   onTasksSyncedFallback?: (tasks: MathTask[]) => void;
+  onPracticeTopic?: (topic: string) => void;
 }
 
 interface TaskScore {
@@ -261,6 +262,7 @@ export default function ExamView({
   onExitStandaloneExam,
   onExamCourseResolved,
   onTasksSyncedFallback,
+  onPracticeTopic,
 }: Props) {
   const activeCourse = course ?? DEFAULT_COURSE;
   const hasBuiltinTasks = activeCourse === DEFAULT_COURSE;
@@ -2245,6 +2247,80 @@ export default function ExamView({
                       />
                     </div>
                   )}
+                  {/* Handlingsplan per ämnesområde */}
+                  {onPracticeTopic &&
+                    (() => {
+                      const topicStats = new Map<
+                        string,
+                        { earned: number; max: number }
+                      >();
+
+                      examTasks.forEach((t, idx) => {
+                        const row = earnedByIndex[idx] ?? { e: 0, c: 0, a: 0 };
+                        const tEarned =
+                          Math.min(row.e, t.points.e) +
+                          Math.min(row.c, t.points.c) +
+                          Math.min(row.a, t.points.a);
+                        const tMax = t.points.e + t.points.c + t.points.a;
+                        if (tMax === 0) return;
+
+                        const prev = topicStats.get(t.topic) ?? {
+                          earned: 0,
+                          max: 0,
+                        };
+                        topicStats.set(t.topic, {
+                          earned: prev.earned + tEarned,
+                          max: prev.max + tMax,
+                        });
+                      });
+
+                      const weakest = Array.from(topicStats.entries())
+                        .filter(([, s]) => s.earned < s.max)
+                        .sort(
+                          (a, b) =>
+                            a[1].earned / a[1].max - b[1].earned / b[1].max
+                        )
+                        .slice(0, 3);
+
+                      if (weakest.length === 0) return null;
+
+                      return (
+                        <div className="rounded-xl border border-indigo-200 bg-white p-4 shadow-2xs">
+                          <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-indigo-800">
+                            <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                            <span>Din handlingsplan</span>
+                          </div>
+                          <div className="space-y-2">
+                            {weakest.map(([topicName, s]) => {
+                              const pct = Math.round((s.earned / s.max) * 100);
+                              return (
+                                <div
+                                  key={`exam-plan-${topicName}`}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-100 bg-indigo-50/40 px-3 py-2 text-xs"
+                                >
+                                  <span className="text-slate-800">
+                                    Du fick{' '}
+                                    <strong>
+                                      {s.earned}/{s.max} p
+                                    </strong>{' '}
+                                    ({pct} %) på <strong>{topicName}</strong> –
+                                    börja med 5 uppgifter här.
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => onPracticeTopic(topicName)}
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white transition hover:bg-indigo-700"
+                                  >
+                                    <span>Öva {topicName}</span>
+                                    <ArrowLeft className="h-3 w-3 rotate-180" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                   {/* Betygsmatris (E–A) & preliminärt provbetyg */}
                   {totalMax > 0 && (

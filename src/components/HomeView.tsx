@@ -183,10 +183,10 @@ export default function HomeView({
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
-          {COURSE_CATALOG.map((course) => {
+        {COURSE_CATALOG.map((course) => {
             const cloudCount = taskCountsByCourse[course.id] ?? 0;
-            const totalInCourse =
-              cloudCount + getBuiltinTemplateCountForCourse(course.id);
+            const builtinCount = getBuiltinTemplateCountForCourse(course.id);
+            const totalInCourse = cloudCount + builtinCount;
 
             return (
               <div
@@ -206,7 +206,9 @@ export default function HomeView({
                       }`}
                     >
                       {totalInCourse > 0
-                        ? `${totalInCourse} uppgifter`
+                        ? builtinCount > 0
+                          ? `${cloudCount} + ${builtinCount} mallar`
+                          : `${cloudCount} uppgifter`
                         : 'Fylls på inom kort'}
                     </span>
                   </div>

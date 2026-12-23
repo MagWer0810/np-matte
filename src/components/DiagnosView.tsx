@@ -583,6 +583,51 @@ export default function DiagnosView({
               </div>
             )}
           </div>
+          {/* Handlingsplan */}
+          {(() => {
+            const weakestTopics = summary.topicBreakdown
+              .filter(
+                (tb) =>
+                  tb.ungradedSelf === 0 && tb.total > 0 && tb.earned < tb.total
+              )
+              .sort((a, b) => a.earned / a.total - b.earned / b.total)
+              .slice(0, 3);
+
+            if (weakestTopics.length === 0 || !onPracticeTopic) return null;
+
+            return (
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-indigo-800">
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                  <span>Din handlingsplan</span>
+                </div>
+                <div className="space-y-2">
+                  {weakestTopics.map((tb) => {
+                    const pct = Math.round((tb.earned / tb.total) * 100);
+                    return (
+                      <div
+                        key={`plan-${tb.topic}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-100 bg-white px-3 py-2 text-xs"
+                      >
+                        <span className="text-slate-800">
+                          Du fick <strong>{tb.earned}/{tb.total}</strong> ({pct} %) på{' '}
+                          <strong>{tb.topic}</strong> – börja med 5 uppgifter här.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onPracticeTopic(tb.topic)}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white transition hover:bg-indigo-700"
+                        >
+                          <span>Öva {tb.topic}</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Ämnesprofil */}
           <div>

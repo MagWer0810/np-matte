@@ -25,6 +25,7 @@ import {
   ListChecks,
   Link,
   Maximize2,
+  MessageCircleQuestion,
 } from 'lucide-react';
 import {
   COURSE_CATALOG,
@@ -70,6 +71,11 @@ import {
 
 export { formatTaskShortId, matchesTaskSearch } from './taskMetaUtils';
 import { submitTaskReport } from '../lib/supabase';
+import {
+  ASK_TEACHER_UPDATED_EVENT,
+  isMarkedAskTeacher,
+  toggleAskTeacher,
+} from '../lib/askTeacher';
 export interface TaskCardProps {
   task: MathTask;
   index?: number;
@@ -152,6 +158,16 @@ export default function TaskCard({
     isSolved ? 'correct' : 'idle'
   );
   const [copiedId, setCopiedId] = useState(false);
+  const [isAskTeacher, setIsAskTeacher] = useState<boolean>(() =>
+    isMarkedAskTeacher(task.id)
+  );
+
+  useEffect(() => {
+    setIsAskTeacher(isMarkedAskTeacher(task.id));
+    const syncAsk = () => setIsAskTeacher(isMarkedAskTeacher(task.id));
+    window.addEventListener(ASK_TEACHER_UPDATED_EVENT, syncAsk);
+    return () => window.removeEventListener(ASK_TEACHER_UPDATED_EVENT, syncAsk);
+  }, [task.id]);
 
   const [showScratchpad, setShowScratchpad] = useState(false);
   const [scratchpadText, setScratchpadText] = useState('');
@@ -1472,6 +1488,25 @@ const hasShortAnswer =
             >
               <BookOpen className="h-3.5 w-3.5" />
               <span>Formelblad ({displayTopicLabel})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsAskTeacher(toggleAskTeacher(task.id))}
+              title="Spara uppgiften i din lista för att fråga läraren nästa lektion"
+              className={`inline-flex items-center gap-1.5 transition ${
+                isAskTeacher
+                  ? 'text-indigo-700 hover:text-indigo-900'
+                  : 'text-slate-600 hover:text-indigo-700'
+              }`}
+            >
+              <MessageCircleQuestion
+                className={`h-3.5 w-3.5 ${
+                  isAskTeacher ? 'text-indigo-600' : ''
+                }`}
+              />
+              <span>
+                {isAskTeacher ? 'I "Fråga läraren"' : 'Fråga läraren'}
+              </span>
             </button>
 
             {onToggleReview && (

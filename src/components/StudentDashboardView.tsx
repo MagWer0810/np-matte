@@ -14,6 +14,7 @@ import {
   GraduationCap,
   KeyRound,
   Layers,
+  MessageCircleQuestion,
   RefreshCw,
   RotateCcw,
   Target,
@@ -62,6 +63,12 @@ import {
   type ExamHistoryEntry,
 } from '../lib/examHistory';
 import { formatTaskShortId } from './TaskCard';
+import {
+  ASK_TEACHER_UPDATED_EVENT,
+  clearAskTeacher,
+  getAskTeacherIds,
+  removeAskTeacher,
+} from '../lib/askTeacher';
 
 interface Props {
   course: CourseName;
@@ -229,7 +236,80 @@ export default function StudentDashboardView({
   const [showAllCoursesQueue, setShowAllCoursesQueue] = useState(false);
   const [showAllCoursesExams, setShowAllCoursesExams] = useState(false);
   const [confirmClearExams, setConfirmClearExams] = useState(false);
+  // "Fråga läraren nästa lektion"-lista
+  const [askTeacherIds, setAskTeacherIds] = useState<string[]>(() =>
+    getAskTeacherIds()
+  );
+  const [showAskTeacherQr, setShowAskTeacherQr] = useState(false);
+  const [copiedAskLink, setCopiedAskLink] = useState(false);
 
+  useEffect(() => {
+    const syncAsk = () => setAskTeacherIds(getAskTeacherIds());
+    window.addEventListener(ASK_TEACHER_UPDATED_EVENT, syncAsk);
+    return () => window.removeEventListener(ASK_TEACHER_UPDATED_EVENT, syncAsk);
+  }, []);
+
+  const askTeacherTasks = useMemo(() => {
+    if (askTeacherIds.length === 0) return [];
+    const byId = new Map(allTasks.map((t) => [t.id, t]));
+    return askTeacherIds
+      .map((id) => byId.get(id))
+      .filter((t): t is MathTask => Boolean(t))
+      .map(normalizeTask);
+  }, [askTeacherIds, allTasks]);
+
+  const askTeacherShareUrl = useMemo(() => {
+    if (askTeacherTasks.length === 0 || typeof window === 'undefined') return '';
+    const shortIds = askTeacherTasks.map((t) => formatTaskShortId(t.id));
+    const url = new URL(`${window.location.origin}${window.location.pathname}`);
+    url.searchParams.set('set', shortIds.join(','));
+    url.searchParams.set('title', 'Fråga läraren nästa lektion');
+    return url.toString();
+  }, [askTeacherTasks]);
+
+  const askTeacherQrUrl = useMemo(() => {
+    if (!askTeacherShareUrl) return '';
+    return `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=8&data=${encodeURIComponent(
+      askTeacherShareUrl
+    )}`;
+  }, [askTeacherShareUrl]);
+
+  const handleCopyAskTeacherLink = () => {
+    if (!askTeacherShareUrl) return;
+    navigator.clipboard?.writeText(askTeacherShareUrl);
+    setCopiedAskLink(true);
+    setTimeout(() => setCopiedAskLink(false), 1800);
+  };
+  // Läge inför provet (sparas lokalt per kurs)
+  const examDateStorageKey = `np_ma_exam_date_v1_${activeCourse}`;
+  const [examDate, setExamDate] = useState<string>(() => {
+    try {
+      return localStorage.getItem(`np_ma_exam_date_v1_${activeCourse}`) ?? '';
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      setExamDate(localStorage.getItem(examDateStorageKey) ?? '');
+    } catch {
+      setExamDate('');
+    }
+  }, [examDateStorageKey]);
+
+  const handleExamDateChange = (nextDate: string) => {
+    setExamDate(nextDate);
+    try {
+      if (nextDate) {
+        localStorage.setItem(examDateStorageKey, nextDate);
+      } else {
+        localStorage.removeItem(examDateStorageKey);
+      }
+    } catch {
+      // Ignorera lagringsfel
+    }
+  };
   // Studiekod, QR-kod & molnsynk
   const [studyCode, setStudyCode] = useState<string | null>(
     () => getActiveStudyCode() ?? readStudyCodeFromUrl()
@@ -1087,6 +1167,153 @@ export default function StudentDashboardView({
             </div>
           </div>
         </div>
+        {/* Läge inför provet & Milstolpar */}
+        <div className="mt-5 grid gap-4 lg:grid-cols-2">
+          {/* Nedräkning till prov */}
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+                <Clock className="h-4 w-4 text-indigo-600" />
+                <span>Läge inför provet ({courseDef.shortTitle})</span>
+              </div>
+              <input
+                type="date"
+                aria-label="Välj datum för nästa prov"
+                value={examDate}
+                onChange={(e) => handleExamDateChange(e.target.value)}
+                className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+
+            {(() => {
+              if (!examDate) {
+                return (
+                  <p className="mt-2.5 text-xs text-slate-600">
+                    Välj datum för ditt nästa prov eller NP så räknar vi ut hur
+                    många E-uppgifter du behöver göra per dag för att hinna
+                    klart.
+                  </p>
+                );
+              }
+
+              const target = new Date(`${examDate}T23:59:59`);
+              const now = new Date();
+              const diffMs = target.getTime() - now.getTime();
+              const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+              const remainingE = Math.max(
+                0,
+                courseStats.totalLevelE - courseStats.doneLevelE
+              );
+
+              if (daysLeft <= 0) {
+                return (
+                  <p className="mt-2.5 text-xs font-semibold text-emerald-800">
+                    Provdatumet är idag eller har passerat. Lycka till!
+                  </p>
+                );
+              }
+
+              const perDay =
+                remainingE > 0 ? Math.ceil(remainingE / daysLeft) : 0;
+
+              return (
+                <div className="mt-2.5 space-y-1 text-xs text-slate-700">
+                  <p>
+                    <strong className="text-indigo-900">
+                      {daysLeft} dag{daysLeft === 1 ? '' : 'ar'} kvar
+                    </strong>{' '}
+                    till provet ({examDate}).
+                  </p>
+                  <p>
+                    {remainingE === 0 ? (
+                      <span className="font-semibold text-emerald-700">
+                        Du har redan klarat alla E-uppgifter i kursen!
+                      </span>
+                    ) : (
+                      <>
+                        För att hinna alla{' '}
+                        <strong>{remainingE} kvarvarande E-uppgifter</strong>{' '}
+                        behöver du göra ca{' '}
+                        <strong className="text-indigo-900">
+                          {perDay} uppgift{perDay === 1 ? '' : 'er'} per dag
+                        </strong>
+                        .
+                      </>
+                    )}
+                  </p>
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Visuella milstolpar / badges */}
+          {(() => {
+            const totalDoneAll = Object.values(progressMap).filter(
+              (v) => v === 'done'
+            ).length;
+            const hasExamDone = visibleExamHistory.length > 0;
+            const algebraTopic = topicBreakdown.find((t) =>
+              t.topic.toLowerCase().includes('algebra')
+            );
+            const algebraCOrHigher = algebraTopic
+              ? algebraTopic.cDone + algebraTopic.aDone
+              : 0;
+
+            const badges = [
+              {
+                id: 'first-exam',
+                label: 'Första provet avklarat',
+                unlocked: hasExamDone,
+              },
+              {
+                id: '10-done',
+                label: '10 uppgifter lösta',
+                unlocked: totalDoneAll >= 10,
+              },
+              {
+                id: '50-done',
+                label: '50 uppgifter lösta',
+                unlocked: totalDoneAll >= 50,
+              },
+              {
+                id: 'streak-3',
+                label: '3 dagars streak',
+                unlocked: currentStreak >= 3,
+              },
+              {
+                id: 'algebra-c',
+                label: 'C-nivå i Algebra',
+                unlocked: algebraCOrHigher >= 1,
+              },
+            ];
+
+            return (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4">
+                <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-amber-950">
+                  <Award className="h-4 w-4 text-amber-600" />
+                  <span>Milstolpar</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {badges.map((b) => (
+                    <span
+                      key={b.id}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                        b.unlocked
+                          ? 'border-emerald-300 bg-emerald-100 text-emerald-900'
+                          : 'border-slate-200 bg-white/70 text-slate-400'
+                      }`}
+                    >
+                      {b.unlocked && (
+                        <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                      )}
+                      <span>{b.label}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
 
         {/* Rekommenderat fokus – svagaste moment */}
         {weaknesses.length > 0 && (
@@ -1461,6 +1688,134 @@ export default function StudentDashboardView({
                 );
               })}
             </div>
+          </div>
+        )}
+      </div>
+      {/* Fråga läraren nästa lektion */}
+      <div className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+              <MessageCircleQuestion className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Fråga läraren nästa lektion ({askTeacherTasks.length})
+              </h3>
+              <p className="text-xs text-slate-500">
+                Uppgifter du sparat för att visa upp för läraren via länk eller
+                QR-kod.
+              </p>
+            </div>
+          </div>
+
+          {askTeacherTasks.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyAskTeacherLink}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 transition hover:bg-indigo-100"
+              >
+                {copiedAskLink ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    <span className="text-emerald-800">Länk kopierad!</span>
+                  </>
+                ) : (
+                  <>
+                    <LinkIcon className="h-3.5 w-3.5" />
+                    <span>Kopiera länk</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowAskTeacherQr((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  showAskTeacherQr
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <QrIcon className="h-3.5 w-3.5" />
+                <span>QR-kod</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => clearAskTeacher()}
+                className="text-xs font-medium text-slate-400 hover:text-rose-600"
+              >
+                Rensa
+              </button>
+            </div>
+          )}
+        </div>
+
+        {showAskTeacherQr && askTeacherQrUrl && (
+          <div className="mb-4 flex flex-wrap items-center gap-4 rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 text-xs">
+            <img
+              src={askTeacherQrUrl}
+              alt="QR-kod till Fråga läraren-listan"
+              width={128}
+              height={128}
+              className="h-32 w-32 rounded-lg border border-indigo-200 bg-white p-1.5"
+            />
+            <div className="space-y-1 text-slate-700">
+              <p className="font-bold text-indigo-950">
+                Visa QR-koden för din lärare
+              </p>
+              <p>
+                När läraren skannar koden öppnas alla{' '}
+                <strong>{askTeacherTasks.length}</strong> uppgifter direkt som
+                ett eget uppgiftspaket.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {askTeacherTasks.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 p-6 text-center text-xs text-slate-500">
+            Inga sparade uppgifter ännu. Klicka på{' '}
+            <strong>Fråga läraren</strong> på en uppgift i Träning för att samla
+            dem här!
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {askTeacherTasks.map((task) => {
+              const sid = formatTaskShortId(task.id);
+              return (
+                <div
+                  key={`ask-${task.id}`}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs hover:bg-slate-50/70"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono font-bold text-indigo-800">
+                        #{sid}
+                      </span>
+                      <span className="font-bold text-slate-800">
+                        {getTopicDisplayLabel(task.course, task.topic)}
+                      </span>
+                      <span className="rounded-full bg-purple-50 px-2 py-0.5 font-bold text-purple-800">
+                        Nivå {task.level}
+                      </span>
+                    </div>
+                    <p className="truncate text-slate-600">{task.prompt}</p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => removeAskTeacher(task.id)}
+                    title="Ta bort från listan"
+                    className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
