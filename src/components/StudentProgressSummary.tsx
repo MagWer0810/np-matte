@@ -12,6 +12,7 @@ import {
   Unlink,
   X,
   Target,
+  Award,
 } from 'lucide-react';
 import type { CourseName, MathTask } from '../types';
 import {
@@ -214,6 +215,46 @@ export default function StudentProgressSummary({
     () => getCourseWeaknesses(tasks, progressMap, 3, course),
     [tasks, progressMap, course]
   );
+  const badges = useMemo(() => {
+    const donePartA = tasks.filter(
+      (t) => progressMap[t.id] === 'done' && t.part === 'Delprov A'
+    ).length;
+
+    return [
+      {
+        id: 'first-done',
+        label: 'Första uppgiften löst',
+        unlocked: stats.done >= 1,
+      },
+      {
+        id: 'part-a',
+        label: 'Delprov A avklarat',
+        unlocked: donePartA >= 1,
+      },
+      {
+        id: 'c-10',
+        label: '10 C-uppgifter klara',
+        unlocked: stats.doneC >= 10,
+      },
+      {
+        id: 'done-25',
+        label: '25 uppgifter lösta',
+        unlocked: stats.done >= 25,
+      },
+      {
+        id: 'done-50',
+        label: '50 uppgifter lösta',
+        unlocked: stats.done >= 50,
+      },
+      {
+        id: 'halfway',
+        label: 'Halvvägs i kursen',
+        unlocked: stats.total > 0 && stats.pct >= 50,
+      },
+    ];
+  }, [tasks, progressMap, stats]);
+
+  const unlockedCount = badges.filter((b) => b.unlocked).length;
 
   const handleReset = () => {
     if (!confirmReset) {
@@ -613,6 +654,27 @@ export default function StudentProgressSummary({
           className="h-full rounded-full bg-emerald-500 transition-all duration-300"
           style={{ width: `${stats.pct}%` }}
         />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+          <Award className="h-3.5 w-3.5 text-amber-500" />
+          <span>
+            Milstolpar ({unlockedCount}/{badges.length}):
+          </span>
+        </span>
+        {badges.map((badge) => (
+          <span
+            key={badge.id}
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition ${
+              badge.unlocked
+                ? 'border-amber-200 bg-amber-50 text-amber-900'
+                : 'border-slate-200 bg-slate-50 text-slate-400'
+            }`}
+          >
+            {badge.unlocked && <Check className="h-3 w-3 text-amber-600" />}
+            <span>{badge.label}</span>
+          </span>
+        ))}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
