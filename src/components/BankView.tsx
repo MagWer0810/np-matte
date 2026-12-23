@@ -44,6 +44,7 @@ import {
   Printer,
   QrCode,
   Sparkles,
+  Presentation,
 } from 'lucide-react';
 import {
   COURSE_CATALOG,
@@ -117,6 +118,7 @@ import {
   type GradeThresholdRow,
 } from '../lib/gradeMatrix';
 import TaskCard, { formatTaskShortId } from './TaskCard';
+import ProjectorModal from './ProjectorModal';
 import TaskCreatorStudio from './TaskCreatorStudio';
 import {
   buildShareableTrainingUrl,
@@ -422,6 +424,7 @@ export default function BankView({
   onPreviewSet,
 }: Props) {
   const activeCourse = course ?? DEFAULT_COURSE;
+  const [projectorTask, setProjectorTask] = useState<MathTask | null>(null);
 
   const [teacherPin, setTeacherPin] = useState<string>(() =>
     getStoredTeacherPin()
@@ -5435,16 +5438,63 @@ export default function BankView({
                 const resultsList = examResultsByCode[item.code] || [];
                 const isLoadingResults = loadingResultsCode === item.code;
                 const avgTotal =
-                  resultsList.length > 0
-                    ? Math.round(
-                        (resultsList.reduce(
-                          (sum, r) => sum + r.totalPoints,
-                          0
-                        ) /
-                          resultsList.length) *
-                          10
-                      ) / 10
-                    : 0;
+  resultsList.length > 0
+    ? Math.round(
+        (resultsList.reduce((sum, r) => sum + r.totalPoints, 0) /
+          resultsList.length) *
+          10
+      ) / 10
+    : 0;
+
+const avgE =
+  resultsList.length > 0
+    ? Math.round(
+        (resultsList.reduce((sum, r) => sum + r.pointsE, 0) /
+          resultsList.length) *
+          10
+      ) / 10
+    : 0;
+
+const avgC =
+  resultsList.length > 0
+    ? Math.round(
+        (resultsList.reduce((sum, r) => sum + r.pointsC, 0) /
+          resultsList.length) *
+          10
+      ) / 10
+    : 0;
+
+const avgA =
+  resultsList.length > 0
+    ? Math.round(
+        (resultsList.reduce((sum, r) => sum + r.pointsA, 0) /
+          resultsList.length) *
+          10
+      ) / 10
+    : 0;
+
+const gradeNumericMap: Record<string, number> = {
+  F: 0,
+  E: 1,
+  D: 2,
+  C: 3,
+  B: 4,
+  A: 5,
+};
+const gradedResults = resultsList.filter(
+  (r) => r.grade && r.grade.toUpperCase() in gradeNumericMap
+);
+const avgGradeLabel =
+  gradedResults.length > 0
+    ? ['F', 'E', 'D', 'C', 'B', 'A'][
+        Math.round(
+          gradedResults.reduce(
+            (sum, r) => sum + gradeNumericMap[r.grade.toUpperCase()],
+            0
+          ) / gradedResults.length
+        )
+      ]
+    : '';
 
                 return (
                   <div key={item.code}>
@@ -5616,10 +5666,20 @@ export default function BankView({
                             {resultsList.length} inlämning(ar)
                           </span>
                           {resultsList.length > 0 && (
-                            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800">
-                              Snitt: {avgTotal} p
-                            </span>
-                          )}
+  <>
+    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800">
+      Snitt: {avgTotal} p
+    </span>
+    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700">
+      E: {avgE} · C: {avgC} · A: {avgA}
+    </span>
+    {avgGradeLabel && (
+      <span className="rounded-full bg-purple-50 px-2.5 py-0.5 font-semibold text-purple-800">
+        Föreslaget betygssnitt: {avgGradeLabel}
+      </span>
+    )}
+  </>
+)}
                         </div>
                         <button
                           type="button"
@@ -5629,6 +5689,62 @@ export default function BankView({
                           Stäng
                         </button>
                       </div>
+                      {resultsList.some((r) => r.taskScores && Object.keys(r.taskScores).length > 0) && (() => {
+  const taskStats: Record<string, { sum: number; count: number; zeroCount: number }> = {};
+
+  resultsList.forEach((r) => {
+    if (!r.taskScores) return;
+    Object.entries(r.taskScores).forEach(([taskKey, score]) => {
+      const numericScore = Number(score) || 0;
+      if (!taskStats[taskKey]) {
+        taskStats[taskKey] = { sum: 0, count: 0, zeroCount: 0 };
+      }
+      taskStats[taskKey].sum += numericScore;
+      taskStats[taskKey].count += 1;
+      if (numericScore === 0) {
+        taskStats[taskKey].zeroCount += 1;
+      }
+    });
+  });
+
+  const rows = Object.entries(taskStats)
+    .map(([taskKey, s]) => ({
+      taskKey,
+      avg: Math.round((s.sum / s.count) * 10) / 10,
+      count: s.count,
+      zeroCount: s.zeroCount,
+      zeroPct: Math.round((s.zeroCount / s.count) * 100),
+    }))
+    .sort((a, b) => b.zeroPct - a.zeroPct || a.avg - b.avg);
+
+  return (
+    <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <div className="mb-2 text-xs font-bold text-slate-800">
+        Resultat per uppgift (svårast först)
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {rows.map((row) => (
+          <div
+            key={row.taskKey}
+            className={`rounded-lg border px-2.5 py-1.5 text-xs ${
+              row.zeroPct >= 50
+                ? 'border-rose-200 bg-rose-50 text-rose-900'
+                : row.zeroPct >= 25
+                  ? 'border-amber-200 bg-amber-50 text-amber-900'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            }`}
+          >
+            <span className="font-mono font-bold">{row.taskKey}</span>
+            <span className="ml-1.5">Snitt: {row.avg} p</span>
+            <span className="ml-1.5 opacity-80">
+              ({row.zeroCount}/{row.count} fick 0 p)
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+})()}
 
                       {isLoadingResults ? (
                         <p className="py-2 text-slate-500">
@@ -6565,6 +6681,15 @@ export default function BankView({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() => setProjectorTask(task)}
+                        title="Visa i projektorläge (helskärm för lektion)"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                      >
+                        <Presentation className="h-3 w-3" />
+                        <span>Projektor</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleCreateAiParallelTask(task)}
@@ -6660,6 +6785,12 @@ export default function BankView({
         )}
       </div>
       )}
+      {projectorTask && (
+  <ProjectorModal
+    task={projectorTask}
+    onClose={() => setProjectorTask(null)}
+  />
+)}
     </div>
   );
 }

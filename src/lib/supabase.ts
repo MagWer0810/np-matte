@@ -1601,6 +1601,7 @@ export interface ExamResultRecord {
   totalPoints: number;
   maxPoints: number;
   grade: string;
+  taskScores?: Record<string, number>; // <-- NY RAD
   submittedAt: string;
 }
 
@@ -1615,6 +1616,7 @@ interface SupabaseExamResultRow {
   total_points?: number;
   max_points?: number;
   grade?: string;
+  task_scores?: Record<string, number>; // <-- NY RAD
   submitted_at: string;
 }
 
@@ -1630,6 +1632,7 @@ function mapRowToExamResult(row: SupabaseExamResultRow): ExamResultRecord {
     totalPoints: Number(row.total_points) || 0,
     maxPoints: Number(row.max_points) || 0,
     grade: row.grade || '',
+    taskScores: row.task_scores || {}, // <-- NY RAD
     submittedAt: row.submitted_at,
   };
 }
@@ -1643,6 +1646,7 @@ export async function submitExamResult(payload: {
   pointsA: number;
   maxPoints: number;
   grade?: string;
+  taskScores?: Record<string, number>; // <-- NY RAD
 }): Promise<void> {
   const cleanCode = payload.examCode.trim().toUpperCase();
   const cleanName = payload.studentName.trim();
@@ -1672,6 +1676,7 @@ export async function submitExamResult(payload: {
         total_points: Math.max(0, totalPoints),
         max_points: Math.max(0, Number(payload.maxPoints) || 0),
         grade: (payload.grade || '').trim(),
+        task_scores: payload.taskScores || {}, // <-- NY RAD
       },
     ]),
   });

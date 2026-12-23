@@ -879,6 +879,17 @@ export default function ExamView({
     setSubmittingResult(true);
     setSubmitResultError('');
     try {
+      const taskScores: Record<string, number> = {};
+      examTasks.forEach((task, idx) => {
+        const row = earnedByIndex[idx] ?? { e: 0, c: 0, a: 0 };
+        const tEarned =
+          Math.min(row.e, task.points.e) +
+          Math.min(row.c, task.points.c) +
+          Math.min(row.a, task.points.a);
+        const key = formatTaskShortId(task) || task.id;
+        taskScores[key] = tEarned;
+      });
+
       await submitExamResult({
         examCode: activeCustomExam.code,
         studentName: cleanName,
@@ -888,6 +899,7 @@ export default function ExamView({
         pointsA: earnedPoints.a,
         maxPoints: totalMax,
         grade: gradeEvaluation.achieved,
+        taskScores,
       });
       setResultSubmitted(true);
     } catch (err) {
