@@ -953,7 +953,7 @@ export default function App() {
                       {syncing
                           ? 'Synkar...'
                           : activeTab === 'home' && !dedicatedExamCode
-                            ? `${totalCloudTasksCount} uppgifter i molnet`
+                          ? 'Online'
                             : `${courseTasks.length} uppgifter`}
                       </span>
                     </>
