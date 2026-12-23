@@ -89,6 +89,8 @@ import {
   publishExamSet,
   fetchRecentExamSets,
   deleteExamSet,
+  fetchExamResultsByCode,
+  deleteExamResult,
   fetchTeacherCodes,
   createTeacherCode,
   deleteTeacherCode,
@@ -106,6 +108,7 @@ import {
   type SiteVisitStats,
   type TaskReport,
   type PublishedExamSet,
+  type ExamResultRecord,
   type ExamCalculatorMode,
 } from '../lib/supabase';
 import {
@@ -518,6 +521,89 @@ export default function BankView({
     PublishedExamSet[]
   >([]);
   const [deletingExamCode, setDeletingExamCode] = useState<string | null>(null);
+  const [examCodeCourseFilter, setExamCodeCourseFilter] = useState<string>('ALL');
+  const [examCodeTags, setExamCodeTags] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem('np_ma_exam_code_tags_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [editingTagCode, setEditingTagCode] = useState<string | null>(null);
+  const [tagDraft, setTagDraft] = useState<string>('');
+  
+  const handleSaveExamCodeTag = (code: string) => {
+    const trimmed = tagDraft.trim();
+    setExamCodeTags((prev) => {
+      const next = { ...prev };
+      if (trimmed) {
+        next[code] = trimmed;
+      } else {
+        delete next[code];
+      }
+      try {
+        localStorage.setItem('np_ma_exam_code_tags_v1', JSON.stringify(next));
+      } catch {
+        // Ignorera lagringsfel
+      }
+      return next;
+    });
+    setEditingTagCode(null);
+    setTagDraft('');
+  };
+  const [openResultsCode, setOpenResultsCode] = useState<string | null>(null);
+  const [examResultsByCode, setExamResultsByCode] = useState<
+    Record<string, ExamResultRecord[]>
+  >({});
+  const [loadingResultsCode, setLoadingResultsCode] = useState<string | null>(
+    null
+  );
+  const [deletingResultId, setDeletingResultId] = useState<string | null>(null);
+
+  const handleToggleExamResults = async (code: string) => {
+    if (openResultsCode === code) {
+      setOpenResultsCode(null);
+      return;
+    }
+
+    setOpenResultsCode(code);
+    setLoadingResultsCode(code);
+    setErrorMsg('');
+    try {
+      const results = await fetchExamResultsByCode(code, teacherPin);
+      setExamResultsByCode((prev) => ({
+        ...prev,
+        [code]: results,
+      }));
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Kunde inte hämta provresultat.'
+      );
+    } finally {
+      setLoadingResultsCode(null);
+    }
+  };
+
+  const handleDeleteExamResult = async (code: string, resultId: string) => {
+    setDeletingResultId(resultId);
+    setErrorMsg('');
+    try {
+      await deleteExamResult(resultId, teacherPin);
+      setExamResultsByCode((prev) => ({
+        ...prev,
+        [code]: (prev[code] || []).filter((r) => r.id !== resultId),
+      }));
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Kunde inte ta bort provresultatet.'
+      );
+    } finally {
+      setDeletingResultId(null);
+    }
+  };
   const [examBuilderNotice, setExamBuilderNotice] = useState<{
     text: string;
     variant: 'info' | 'warning';
@@ -2704,6 +2790,16 @@ export default function BankView({
             (item) =>
               item.createdBy && item.createdBy === teacherAuth?.teacherName
           );
+          const examCodeCourses = Array.from(
+            new Set(visiblePublishedExamSets.map((item) => item.course).filter(Boolean))
+          ).sort();
+    
+          const filteredPublishedExamSets =
+            examCodeCourseFilter === 'ALL'
+              ? visiblePublishedExamSets
+              : visiblePublishedExamSets.filter(
+                  (item) => item.course === examCodeCourseFilter
+                );
 
       return (
         <div className="space-y-6">
@@ -5300,107 +5396,350 @@ export default function BankView({
           </div>
         )}
 
-        {/* Lista över publicerade provkoder med återladdning & parallellprov */}
+
+        {/* Lista över publicerade provkoder med kursfilter, klass-tagg, återladdning & parallellprov */}
         {visiblePublishedExamSets.length > 0 && (
           <div className="mt-4 border-t border-slate-100 pt-4">
-            <div className="mb-2 flex items-center gap-2 text-xs font-bold text-slate-800">
-              <KeyRound className="h-3.5 w-3.5 text-indigo-600" />
-              <span>
-                {isAdmin
-                  ? `Publicerade provkoder (${visiblePublishedExamSets.length})`
-                  : `Dina publicerade provkoder (${visiblePublishedExamSets.length})`}
-              </span>
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 font-bold text-slate-800">
+                <KeyRound className="h-3.5 w-3.5 text-indigo-600" />
+                <span>
+                  {isAdmin
+                    ? `Publicerade provkoder (${filteredPublishedExamSets.length} av ${visiblePublishedExamSets.length})`
+                    : `Dina publicerade provkoder (${filteredPublishedExamSets.length} av ${visiblePublishedExamSets.length})`}
+                </span>
+              </div>
+
+              {examCodeCourses.length > 1 && (
+                <select
+                  value={examCodeCourseFilter}
+                  onChange={(e) => setExamCodeCourseFilter(e.target.value)}
+                  aria-label="Filtrera provkoder per kurs"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 focus:border-indigo-500 focus:outline-none"
+                >
+                  <option value="ALL">Alla kurser</option>
+                  {examCodeCourses.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/60">
-              {visiblePublishedExamSets.map((item) => (
-                <div
-                  key={item.code}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg border border-indigo-200 bg-white px-2 py-0.5 font-mono font-extrabold tracking-wider text-indigo-900">
-                      {item.code}
-                    </span>
-                    <span className="font-semibold text-slate-800">
-                      {item.title || 'Namnlöst prov'}
-                    </span>
-                    <span className="text-slate-500">
-                      {item.course} · {item.shortIds.length} uppg. ·{' '}
-                      {item.durationMinutes} min
-                    </span>
-                    {isAdmin && item.createdBy && (
-                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
-                        {item.createdBy}
+              {filteredPublishedExamSets.map((item) => {
+                const tag = examCodeTags[item.code];
+                const isEditingTag = editingTagCode === item.code;
+                const isResultsOpen = openResultsCode === item.code;
+                const resultsList = examResultsByCode[item.code] || [];
+                const isLoadingResults = loadingResultsCode === item.code;
+                const avgTotal =
+                  resultsList.length > 0
+                    ? Math.round(
+                        (resultsList.reduce(
+                          (sum, r) => sum + r.totalPoints,
+                          0
+                        ) /
+                          resultsList.length) *
+                          10
+                      ) / 10
+                    : 0;
+
+                return (
+                  <div key={item.code}>
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-lg border border-indigo-200 bg-white px-2 py-0.5 font-mono font-extrabold tracking-wider text-indigo-900">
+                        {item.code}
                       </span>
-                    )}
+                      <span className="font-semibold text-slate-800">
+                        {item.title || 'Namnlöst prov'}
+                      </span>
+                      <span className="text-slate-500">
+                        {item.course} · {item.shortIds.length} uppg. ·{' '}
+                        {item.durationMinutes} min
+                      </span>
+                      {isAdmin && item.createdBy && (
+                        <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                          {item.createdBy}
+                        </span>
+                      )}
+
+                      {isEditingTag ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            handleSaveExamCodeTag(item.code);
+                          }}
+                          className="inline-flex items-center gap-1"
+                        >
+                          <input
+                            type="text"
+                            value={tagDraft}
+                            onChange={(e) => setTagDraft(e.target.value)}
+                            placeholder="t.ex. NA24A – vt26"
+                            autoFocus
+                            className="w-32 rounded-lg border border-indigo-300 bg-white px-2 py-0.5 text-[11px] text-slate-900 focus:border-indigo-500 focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            className="rounded-md bg-indigo-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                          >
+                            Spara
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTagCode(null);
+                              setTagDraft('');
+                            }}
+                            className="rounded-md px-1.5 py-0.5 text-[11px] text-slate-500 hover:text-slate-800"
+                          >
+                            Avbryt
+                          </button>
+                        </form>
+                      ) : tag ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTagCode(item.code);
+                            setTagDraft(tag);
+                          }}
+                          title="Klicka för att ändra tagg"
+                          className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          {tag}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingTagCode(item.code);
+                            setTagDraft('');
+                          }}
+                          className="rounded-full border border-dashed border-slate-300 px-2 py-0.5 text-[11px] font-medium text-slate-500 hover:border-indigo-300 hover:text-indigo-700"
+                        >
+                          + Tagg
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() => handleToggleExamResults(item.code)}
+                        title="Visa inlämnade elevresultat för den här provkoden"
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-semibold transition ${
+                          isResultsOpen
+                            ? 'border-indigo-600 bg-indigo-600 text-white'
+                            : 'border-indigo-200 bg-white text-indigo-800 hover:bg-indigo-50'
+                        }`}
+                      >
+                        <BarChart3 className="h-3 w-3" />
+                        <span>
+                          {isResultsOpen ? 'Dölj resultat' : 'Resultat'}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleLoadExamIntoBuilder(item)}
+                        title="Ladda in uppgifter, rubrik, skrivtid och räknarläge i provbyggaren"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-800 hover:bg-slate-100"
+                      >
+                        <ArrowUpCircle className="h-3 w-3 text-indigo-600" />
+                        <span>Öppna i provbyggaren</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleCreateParallelExam(item)}
+                        title="Skapa ett B-prov genom att byta ut varje uppgift mot en annan med samma moment och E/C/A-nivå"
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-semibold text-amber-950 hover:bg-amber-100"
+                      >
+                        <Shuffle className="h-3 w-3 text-amber-700" />
+                        <span>Skapa parallellprov</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleCopyExamCode(item.code)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100"
+                      >
+                        {copiedExamCode === item.code ? (
+                          <Check className="h-3 w-3 text-emerald-600" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        <span>
+                          {copiedExamCode === item.code ? 'Kopierad' : 'Kod'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleCopyExamSimUrl(item.code)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-800 hover:bg-indigo-100"
+                      >
+                        {copiedExamSimLink === item.code ? (
+                          <Check className="h-3 w-3 text-emerald-600" />
+                        ) : (
+                          <Link className="h-3 w-3" />
+                        )}
+                        <span>
+                          {copiedExamSimLink === item.code
+                            ? 'Länk kopierad'
+                            : 'Simulatorlänk'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePublishedExam(item.code)}
+                        disabled={deletingExamCode === item.code}
+                        title="Ta bort provkod"
+                        className="rounded-lg p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                      </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleLoadExamIntoBuilder(item)}
-                      title="Ladda in uppgifter, rubrik, skrivtid och räknarläge i provbyggaren"
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-800 hover:bg-slate-100"
-                    >
-                      <ArrowUpCircle className="h-3 w-3 text-indigo-600" />
-                      <span>Öppna i provbyggaren</span>
-                    </button>
+                  {isResultsOpen && (
+                    <div className="border-t border-indigo-100 bg-white px-4 py-3 text-xs">
+                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="font-bold text-slate-900">
+                            Resultat för {item.code}
+                          </span>
+                          <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-semibold text-indigo-800">
+                            {resultsList.length} inlämning(ar)
+                          </span>
+                          {resultsList.length > 0 && (
+                            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800">
+                              Snitt: {avgTotal} p
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleExamResults(item.code)}
+                          className="text-[11px] font-medium text-slate-500 hover:text-slate-800"
+                        >
+                          Stäng
+                        </button>
+                      </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleCreateParallelExam(item)}
-                      title="Skapa ett B-prov genom att byta ut varje uppgift mot en annan med samma moment och E/C/A-nivå"
-                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-semibold text-amber-950 hover:bg-amber-100"
-                    >
-                      <Shuffle className="h-3 w-3 text-amber-700" />
-                      <span>Skapa parallellprov</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleCopyExamCode(item.code)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100"
-                    >
-                      {copiedExamCode === item.code ? (
-                        <Check className="h-3 w-3 text-emerald-600" />
+                      {isLoadingResults ? (
+                        <p className="py-2 text-slate-500">
+                          Hämtar provresultat...
+                        </p>
+                      ) : resultsList.length === 0 ? (
+                        <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-slate-500">
+                          Inga elever har skickat in resultat för den här
+                          provkoden ännu.
+                        </p>
                       ) : (
-                        <Copy className="h-3 w-3" />
+                        <div className="overflow-x-auto rounded-lg border border-slate-200">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                                <th className="px-3 py-1.5 font-semibold">
+                                  Elev
+                                </th>
+                                <th className="px-3 py-1.5 font-semibold">
+                                  Klass
+                                </th>
+                                <th className="px-2 py-1.5 text-center font-semibold text-emerald-700">
+                                  E
+                                </th>
+                                <th className="px-2 py-1.5 text-center font-semibold text-amber-700">
+                                  C
+                                </th>
+                                <th className="px-2 py-1.5 text-center font-semibold text-rose-700">
+                                  A
+                                </th>
+                                <th className="px-3 py-1.5 text-right font-semibold">
+                                  Totalt
+                                </th>
+                                <th className="px-3 py-1.5 text-center font-semibold">
+                                  Betyg
+                                </th>
+                                <th className="px-3 py-1.5 text-right font-semibold">
+                                  Inlämnat
+                                </th>
+                                <th className="px-2 py-1.5" />
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {resultsList.map((res) => (
+                                <tr key={res.id} className="hover:bg-slate-50">
+                                  <td className="px-3 py-1.5 font-semibold text-slate-900">
+                                    {res.studentName}
+                                  </td>
+                                  <td className="px-3 py-1.5 text-slate-600">
+                                    {res.className || '–'}
+                                  </td>
+                                  <td className="px-2 py-1.5 text-center font-medium text-emerald-800">
+                                    {res.pointsE}
+                                  </td>
+                                  <td className="px-2 py-1.5 text-center font-medium text-amber-800">
+                                    {res.pointsC}
+                                  </td>
+                                  <td className="px-2 py-1.5 text-center font-medium text-rose-800">
+                                    {res.pointsA}
+                                  </td>
+                                  <td className="px-3 py-1.5 text-right font-bold text-slate-900">
+                                    {res.totalPoints}
+                                    {res.maxPoints > 0
+                                      ? ` / ${res.maxPoints}`
+                                      : ''}
+                                  </td>
+                                  <td className="px-3 py-1.5 text-center">
+                                    {res.grade ? (
+                                      <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-bold text-indigo-800">
+                                        {res.grade}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">–</span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-1.5 text-right text-[11px] text-slate-500">
+                                    {new Date(res.submittedAt).toLocaleString(
+                                      'sv-SE',
+                                      {
+                                        dateStyle: 'short',
+                                        timeStyle: 'short',
+                                      }
+                                    )}
+                                  </td>
+                                  <td className="px-2 py-1.5 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleDeleteExamResult(
+                                          item.code,
+                                          res.id
+                                        )
+                                      }
+                                      disabled={deletingResultId === res.id}
+                                      title="Ta bort resultat"
+                                      className="rounded p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       )}
-                      <span>
-                        {copiedExamCode === item.code ? 'Kopierad' : 'Kod'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleCopyExamSimUrl(item.code)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-800 hover:bg-indigo-100"
-                    >
-                      {copiedExamSimLink === item.code ? (
-                        <Check className="h-3 w-3 text-emerald-600" />
-                      ) : (
-                        <Link className="h-3 w-3" />
-                      )}
-                      <span>
-                        {copiedExamSimLink === item.code
-                          ? 'Länk kopierad'
-                          : 'Simulatorlänk'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePublishedExam(item.code)}
-                      disabled={deletingExamCode === item.code}
-                      title="Ta bort provkod"
-                      className="rounded-lg p-1 text-rose-600 hover:bg-rose-50 disabled:opacity-40"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    </div>
+                  )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}

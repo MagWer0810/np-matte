@@ -45,6 +45,7 @@ import {
 import {
   fetchExamSetByCode,
   fetchSharedTasks,
+  submitExamResult,
   type PublishedExamSet,
 } from '../lib/supabase';
 import {
@@ -301,6 +302,11 @@ export default function ExamView({
   const [revealAllForGrading, setRevealAllForGrading] = useState(false);
   const [includeQrOnPrint, setIncludeQrOnPrint] = useState(true);
   const [reviewQueueNotice, setReviewQueueNotice] = useState<string>('');
+  const [studentNameInput, setStudentNameInput] = useState<string>('');
+  const [studentClassInput, setStudentClassInput] = useState<string>('');
+  const [submittingResult, setSubmittingResult] = useState<boolean>(false);
+  const [resultSubmitted, setResultSubmitted] = useState<boolean>(false);
+  const [submitResultError, setSubmitResultError] = useState<string>('');
   const [progressMap, setProgressMap] = useState<
     Record<string, TaskProgressStatus>
   >(() => getAllTaskProgress());
@@ -344,6 +350,8 @@ export default function ExamView({
       setEarnedByIndex({});
       setRevealAllForGrading(false);
       setReviewQueueNotice('');
+      setResultSubmitted(false);
+      setSubmitResultError('');
       setExamPhase('taking');
       setIsPaused(false);
       setTimeExpired(false);
@@ -858,6 +866,39 @@ export default function ExamView({
     setReviewQueueNotice(
       `${fullScoreTasks.length} fullpoängsuppgift${fullScoreTasks.length > 1 ? 'er' : ''} har markerats som klara.`
     );
+  };
+  const handleSendResultToTeacher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCustomExam?.code) return;
+    const cleanName = studentNameInput.trim();
+    if (!cleanName) {
+      setSubmitResultError('Skriv in ditt namn innan du skickar in.');
+      return;
+    }
+
+    setSubmittingResult(true);
+    setSubmitResultError('');
+    try {
+      await submitExamResult({
+        examCode: activeCustomExam.code,
+        studentName: cleanName,
+        className: studentClassInput.trim(),
+        pointsE: earnedPoints.e,
+        pointsC: earnedPoints.c,
+        pointsA: earnedPoints.a,
+        maxPoints: totalMax,
+        grade: gradeEvaluation.achieved,
+      });
+      setResultSubmitted(true);
+    } catch (err) {
+      setSubmitResultError(
+        err instanceof Error
+          ? err.message
+          : 'Kunde inte skicka in resultatet just nu.'
+      );
+    } finally {
+      setSubmittingResult(false);
+    }
   };
 
   const toggleSingleTaskReview = (taskId: string) => {
@@ -2245,6 +2286,88 @@ export default function ExamView({
                         }}
                         title={`A-poäng: ${earnedPoints.a}`}
                       />
+                    </div>
+                  )}
+                  {/* Skicka in resultat till läraren (visas endast för provkodsprov) */}
+                  {activeCustomExam?.code && (
+                    <div className="rounded-xl border-2 border-indigo-300 bg-white p-4 shadow-2xs">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-xs font-bold text-indigo-950">
+                          <Send className="h-4 w-4 text-indigo-600" />
+                          <span>
+                            Skicka in ditt resultat till läraren (kod:{' '}
+                            {activeCustomExam.code})
+                          </span>
+                        </div>
+                        {resultSubmitted && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Inskickat!</span>
+                          </span>
+                        )}
+                      </div>
+
+                      {resultSubmitted ? (
+                        <p className="text-xs font-medium text-emerald-800">
+                          Tack {studentNameInput.trim()}! Ditt resultat (
+                          {totalEarned}/{totalMax} p, betyg{' '}
+                          {gradeEvaluation.achieved}) har skickats till din
+                          lärare.
+                        </p>
+                      ) : (
+                        <form
+                          onSubmit={handleSendResultToTeacher}
+                          className="space-y-2.5"
+                        >
+                          <p className="text-[11px] text-slate-600">
+                            När du är klar med din självrättning kan du skicka
+                            in dina poäng ({earnedPoints.e} E ·{' '}
+                            {earnedPoints.c} C · {earnedPoints.a} A ={' '}
+                            {totalEarned}/{totalMax} p) till lärarens
+                            resultatlista.
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              value={studentNameInput}
+                              onChange={(e) =>
+                                setStudentNameInput(e.target.value)
+                              }
+                              placeholder="För- och efternamn"
+                              required
+                              className="min-w-[180px] flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={studentClassInput}
+                              onChange={(e) =>
+                                setStudentClassInput(e.target.value)
+                              }
+                              placeholder="Klass (valfritt, t.ex. NA24A)"
+                              className="w-44 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              disabled={
+                                submittingResult || !studentNameInput.trim()
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+                            >
+                              <Send className="h-3.5 w-3.5" />
+                              <span>
+                                {submittingResult
+                                  ? 'Skickar...'
+                                  : 'Skicka resultat'}
+                              </span>
+                            </button>
+                          </div>
+                          {submitResultError && (
+                            <p className="text-xs font-medium text-rose-700">
+                              {submitResultError}
+                            </p>
+                          )}
+                        </form>
+                      )}
                     </div>
                   )}
                   {/* Handlingsplan per ämnesområde */}

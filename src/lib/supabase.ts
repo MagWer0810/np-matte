@@ -10,6 +10,7 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_IXMFK0OjtHSvpIuP1a1CZA_CgwKzsNK
 
 const TASKS_ENDPOINT = `${SUPABASE_URL}/rest/v1/tasks`;
 const EXAM_SETS_ENDPOINT = `${SUPABASE_URL}/rest/v1/exam_sets`;
+const EXAM_RESULTS_ENDPOINT = `${SUPABASE_URL}/rest/v1/exam_results`;
 const VISITS_ENDPOINT = `${SUPABASE_URL}/rest/v1/site_visits`;
 const INCREMENT_VISIT_RPC = `${SUPABASE_URL}/rest/v1/rpc/increment_visit`;
 const REPORTS_ENDPOINT = `${SUPABASE_URL}/rest/v1/task_reports`;
@@ -1588,4 +1589,150 @@ export async function generateTasksWithAi(
     throw new Error('Serverfunktionen returnerade inga uppgifter.');
   }
   return markdown.trim();
+}
+export interface ExamResultRecord {
+  id: string;
+  examCode: string;
+  studentName: string;
+  className: string;
+  pointsE: number;
+  pointsC: number;
+  pointsA: number;
+  totalPoints: number;
+  maxPoints: number;
+  grade: string;
+  submittedAt: string;
+}
+
+interface SupabaseExamResultRow {
+  id: string;
+  exam_code: string;
+  student_name: string;
+  class_name?: string;
+  points_e?: number;
+  points_c?: number;
+  points_a?: number;
+  total_points?: number;
+  max_points?: number;
+  grade?: string;
+  submitted_at: string;
+}
+
+function mapRowToExamResult(row: SupabaseExamResultRow): ExamResultRecord {
+  return {
+    id: row.id,
+    examCode: String(row.exam_code || '').toUpperCase(),
+    studentName: row.student_name || 'Okänd elev',
+    className: row.class_name || '',
+    pointsE: Number(row.points_e) || 0,
+    pointsC: Number(row.points_c) || 0,
+    pointsA: Number(row.points_a) || 0,
+    totalPoints: Number(row.total_points) || 0,
+    maxPoints: Number(row.max_points) || 0,
+    grade: row.grade || '',
+    submittedAt: row.submitted_at,
+  };
+}
+
+export async function submitExamResult(payload: {
+  examCode: string;
+  studentName: string;
+  className?: string;
+  pointsE: number;
+  pointsC: number;
+  pointsA: number;
+  maxPoints: number;
+  grade?: string;
+}): Promise<void> {
+  const cleanCode = payload.examCode.trim().toUpperCase();
+  const cleanName = payload.studentName.trim();
+  if (!cleanCode || !cleanName) return;
+
+  const totalPoints =
+    (Number(payload.pointsE) || 0) +
+    (Number(payload.pointsC) || 0) +
+    (Number(payload.pointsA) || 0);
+
+  const res = await fetch(EXAM_RESULTS_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    },
+    body: JSON.stringify([
+      {
+        subject: APP_SUBJECT,
+        exam_code: cleanCode,
+        student_name: cleanName.slice(0, 120),
+        class_name: (payload.className || getStoredTermClass() || '').trim(),
+        points_e: Math.max(0, Number(payload.pointsE) || 0),
+        points_c: Math.max(0, Number(payload.pointsC) || 0),
+        points_a: Math.max(0, Number(payload.pointsA) || 0),
+        total_points: Math.max(0, totalPoints),
+        max_points: Math.max(0, Number(payload.maxPoints) || 0),
+        grade: (payload.grade || '').trim(),
+      },
+    ]),
+  });
+
+  if (!res.ok) {
+    throw new Error('Kunde inte spara provresultatet i Supabase.');
+  }
+}
+
+export async function fetchExamResultsByCode(
+  examCode: string,
+  teacherPin: string
+): Promise<ExamResultRecord[]> {
+  const cleanCode = examCode.trim().toUpperCase();
+  if (!cleanCode) return [];
+
+  const res = await fetch(
+    `${EXAM_RESULTS_ENDPOINT}?exam_code=eq.${encodeURIComponent(cleanCode)}&subject=eq.${APP_SUBJECT}&select=*&order=submitted_at.desc`,
+    {
+      method: 'GET',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'x-teacher-pin': teacherPin.trim(),
+      },
+    }
+  );
+
+  if (!res.ok) {
+    const errText = await res.text();
+    if (res.status === 404 || errText.includes('exam_results')) {
+      throw new Error(
+        'Tabellen exam_results saknas i Supabase ännu. Kör SQL-skriptet i Supabase SQL Editor först.'
+      );
+    }
+    throw new Error('Kunde inte hämta provresultat.');
+  }
+
+  const rows: SupabaseExamResultRow[] = await res.json();
+  return Array.isArray(rows) ? rows.map(mapRowToExamResult) : [];
+}
+
+export async function deleteExamResult(
+  id: string,
+  teacherPin: string
+): Promise<void> {
+  if (!teacherPin.trim()) {
+    throw new Error('Lås upp lärarläget först.');
+  }
+
+  const res = await fetch(
+    `${EXAM_RESULTS_ENDPOINT}?id=eq.${encodeURIComponent(id)}&subject=eq.${APP_SUBJECT}`,
+    {
+      method: 'DELETE',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        'x-teacher-pin': teacherPin.trim(),
+      },
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error('Kunde inte ta bort provresultatet.');
+  }
 }
