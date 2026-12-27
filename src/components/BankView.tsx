@@ -3308,10 +3308,8 @@ export default function BankView({
               onClick={() => {
                 setShowOnlyExamTasksInBank(false);
                 setVisibilityFilter('EXAM_ONLY');
+                setShowCoverage(true);
                 setVisibleLimit(25);
-                taskListSectionRef.current?.scrollIntoView({
-                  behavior: 'smooth',
-                });
               }}
               title="Visa uppgifterna i provbanken"
               className="inline-flex items-center gap-2 rounded-xl border border-purple-200 bg-white px-3.5 py-2 text-xs transition hover:border-purple-300 hover:bg-purple-50/70"
@@ -3667,6 +3665,19 @@ export default function BankView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+              <select
+                  value={visibilityFilter}
+                  onChange={(e) => {
+                    setVisibilityFilter(e.target.value as BankVisibilityFilter);
+                    setVisibleLimit(25);
+                  }}
+                  aria-label="Filtrera täckningsmatris på bank"
+                  className="rounded-lg border border-purple-300 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-900 focus:border-purple-500 focus:bg-white focus:outline-none"
+                >
+                  <option value="ALL">Alla uppgifter</option>
+                  <option value="STUDENT_VISIBLE">Endast övningsbank</option>
+                  <option value="EXAM_ONLY">Endast provbank</option>
+                </select>
                 <select
                   value={coveragePartFilter}
                   onChange={(e) =>
