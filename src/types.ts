@@ -223,7 +223,7 @@ export const COURSE_CATALOG: CourseDefinition[] = [
       },
       {
         title: 'Derivata och differentialekvationer',
-        desc: 'Deriveringsregler, kedjeregeln, produkt- och kvotregeln samt differentialekvationer.',
+        desc: 'Deriveringsregler, kedjeregeln, produkt- och kvotregeln.',
       },
       {
         title: 'Integraler & rotationsvolymer',

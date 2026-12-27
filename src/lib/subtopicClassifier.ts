@@ -172,7 +172,6 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
       'Deriveringsregler',
       'Produkt-, kvot- & kedjeregeln',
       'Extrempunkter, teckenstudium & optimering',
-      'Differentialekvationer',
     ],
     'Integraler & rotationsvolymer': [
       'Primitiva funktioner',
@@ -655,7 +654,9 @@ function classifyTaskText(
     }
     if (
       isAllowed('Produkt-, kvot- & kedjeregeln') &&
-      /\b(?:kedjeregel|produktregel|kvotregel|inre derivata)\b/.test(text)
+      /\b(?:kedjeregel\w*|produktregel\w*|kvotregel\w*|inre derivata|yttre derivata|sammansatt funktion)\b/.test(
+        text
+      )
     ) {
       return 'Produkt-, kvot- & kedjeregeln';
     }
