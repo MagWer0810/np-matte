@@ -698,8 +698,15 @@ export async function saveTasksToCloud(
   newTasks: MathTask[],
   teacherPin: string
 ): Promise<MathTask[]> {
-  await insertSharedTasks(newTasks.map(normalizeTask), teacherPin);
-  const updated = (await fetchSharedTasks(teacherPin)).map(normalizeTask);
+  const normalizedNew = newTasks.map(normalizeTask);
+  await insertSharedTasks(normalizedNew, teacherPin);
+
+  // Uppdatera cachen lokalt istället för att hämta om alla 9 000+ rader från Supabase
+  const existing = await getCachedTasksAsync();
+  const incomingMap = new Map(normalizedNew.map((t) => [t.id, t]));
+  const kept = existing.filter((t) => !incomingMap.has(t.id));
+  const updated = [...normalizedNew, ...kept];
+
   await setCachedTasksAsync(updated);
   savePublicCacheMeta(updated);
   await savePublicCourseBucketsAsync(updated);
@@ -711,7 +718,11 @@ export async function removeTaskFromCloud(
   teacherPin: string
 ): Promise<MathTask[]> {
   await deleteSharedTask(id, teacherPin);
-  const updated = (await fetchSharedTasks(teacherPin)).map(normalizeTask);
+
+  // Ta bort uppgiften lokalt istället för att hämta om hela databasen
+  const existing = await getCachedTasksAsync();
+  const updated = existing.filter((t) => t.id !== id);
+
   await setCachedTasksAsync(updated);
   savePublicCacheMeta(updated);
   await savePublicCourseBucketsAsync(updated);
