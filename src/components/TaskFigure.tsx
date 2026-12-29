@@ -1114,7 +1114,7 @@ function drawRightAngleCorner(
   vertex: [number, number],
   dir1: [number, number],
   dir2: [number, number],
-  size = 13,
+  size = 14,
   color = '#2563eb'
 ) {
   const p1: [number, number] = [
@@ -1129,6 +1129,9 @@ function drawRightAngleCorner(
     vertex[0] + dir2[0] * size,
     vertex[1] + dir2[1] * size,
   ];
+  const dotX = vertex[0] + (dir1[0] + dir2[0]) * (size / 2);
+  const dotY = vertex[1] + (dir1[1] + dir2[1]) * (size / 2);
+
   return (
     <g>
       <polygon
@@ -1141,6 +1144,7 @@ function drawRightAngleCorner(
         stroke={color}
         strokeWidth={1.65}
       />
+      <circle cx={dotX} cy={dotY} r={1.6} fill={color} />
     </g>
   );
 }
