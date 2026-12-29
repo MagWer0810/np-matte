@@ -40,7 +40,6 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
   },
   'Matematik – nivå 1c': {
     'Taluppfattning och aritmetik': [
-      'Talbaser, primtal & delbarhet',
       'Potenser, rötter & tiopotenser',
       'Ränta, lån & index',
       'Procent & förändringsfaktor',
@@ -218,7 +217,6 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
 
 const GENERIC_TOPIC_SUBTOPICS: Record<string, string[]> = {
   'Taluppfattning och aritmetik': [
-    'Talbaser, primtal & delbarhet',
     'Potenser, rötter & tiopotenser',
     'Ränta, lån & index',
     'Procent & förändringsfaktor',
