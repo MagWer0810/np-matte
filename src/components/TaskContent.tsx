@@ -1588,7 +1588,30 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
         if (lbl.toUpperCase() === vKey) {
           vertexNames[vKey] = lbl;
         } else {
-          angleLabels.push({ vertex: vKey, label: lbl });
+          let targetVertex = vKey;
+          // Om etiketten säger 90° – se till att den alltid hamnar i det faktiska 90°-hörnet
+          if (/90/.test(lbl)) {
+            const candidates: Array<'A' | 'B' | 'C'> = ['A', 'B', 'C'];
+            for (const c of candidates) {
+              const vPt = pts[c];
+              const [u, w] =
+                c === 'A'
+                  ? [pts.B, pts.C]
+                  : c === 'B'
+                    ? [pts.A, pts.C]
+                    : [pts.A, pts.B];
+              const uLen = Math.hypot(u.x - vPt.x, u.y - vPt.y) || 1;
+              const wLen = Math.hypot(w.x - vPt.x, w.y - vPt.y) || 1;
+              const dot =
+                ((u.x - vPt.x) / uLen) * ((w.x - vPt.x) / wLen) +
+                ((u.y - vPt.y) / uLen) * ((w.y - vPt.y) / wLen);
+              if (Math.abs(dot) < 0.08) {
+                targetVertex = c;
+                break;
+              }
+            }
+          }
+          angleLabels.push({ vertex: targetVertex, label: lbl });
         }
       }
   
