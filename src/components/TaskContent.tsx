@@ -277,6 +277,33 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
     };
   
     cleanNode(svgEl);
+
+    // 1. Ge alla SVG:er extra luft runt viewBox så att texter som "h = 3x" inte klipps av
+    const vbAttr = svgEl.getAttribute('viewBox');
+    if (vbAttr) {
+      const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
+      if (parts.length === 4 && parts.every(Number.isFinite)) {
+        const [minX, minY, w, h] = parts;
+        const padX = Math.max(18, Math.round(w * 0.08));
+        const padY = Math.max(14, Math.round(h * 0.08));
+        svgEl.setAttribute(
+          'viewBox',
+          `${minX - padX} ${minY - padY} ${w + padX * 2} ${h + padY * 2}`
+        );
+      }
+    }
+
+    // 2. Lägg vit halo på alla <text>-element för bättre läsbarhet över linjer/lådor
+    svgEl.querySelectorAll('text').forEach((textEl) => {
+      const currentStroke = textEl.getAttribute('stroke');
+      if (!currentStroke || currentStroke === 'none') {
+        textEl.setAttribute('stroke', '#ffffff');
+        textEl.setAttribute('stroke-width', '3.5');
+        textEl.setAttribute('stroke-linejoin', 'round');
+        textEl.setAttribute('paint-order', 'stroke');
+      }
+    });
+
     return svgEl.outerHTML;
   }
   
