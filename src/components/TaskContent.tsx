@@ -1175,6 +1175,19 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
   
       if (bLen <= 0) bLen = 8;
       if (cLen <= 0) cLen = 9;
+      // Om vinkeln vid B är 90° men sidlängder saknas, rita en rätvinklig triangel
+      const hasRightAngleAtB =
+        Number(sas.angleB) === 90 ||
+        rawAngles.some(
+          (ang) =>
+            String(ang.vertex ?? '').toUpperCase() === 'B' &&
+            String(ang.label ?? '').includes('90')
+        );
+
+      if (hasRightAngleAtB && aLen <= 0) {
+        bLen = cLen;
+        angleARad = Math.PI / 4;
+      }
   
       const W = 330;
       const H = 250;
