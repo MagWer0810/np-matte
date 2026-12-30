@@ -2172,6 +2172,10 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
                       fontSize="11"
                       fontWeight="bold"
                       fill={strokeColor}
+                      stroke="#ffffff"
+                      strokeWidth={4}
+                      strokeLinejoin="round"
+                      style={{ paintOrder: 'stroke' }}
                     >
                       {item.label}
                     </text>
@@ -2203,6 +2207,10 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
                       fontSize="11"
                       fontWeight="bold"
                       fill="#1e293b"
+                      stroke="#ffffff"
+                      strokeWidth={4}
+                      strokeLinejoin="round"
+                      style={{ paintOrder: 'stroke' }}
                     >
                       {pt.label}
                     </text>
