@@ -1845,25 +1845,38 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
               while (diff <= -Math.PI) diff += 2 * Math.PI;
               while (diff > Math.PI) diff -= 2 * Math.PI;
               const arcR = 17;
-  
+              const isRightAngle = /90/.test(label);
+              const sq = 13;
+
               return (
                 <g key={`angle-${vertex}`}>
-                  <path
-                    d={`M ${(v.x + arcR * u1.x).toFixed(1)} ${(v.y + arcR * u1.y).toFixed(1)} A ${arcR} ${arcR} 0 0 ${diff >= 0 ? 1 : 0} ${(v.x + arcR * u2.x).toFixed(1)} ${(v.y + arcR * u2.y).toFixed(1)}`}
-                    fill="none"
-                    stroke="#4f46e5"
-                    strokeWidth={1.5}
-                  />
-                  <text
-                    x={lx}
-                    y={ly}
-                    textAnchor="middle"
-                    fontSize="11.5"
-                    fontWeight="bold"
-                    fill="#4f46e5"
-                  >
-                    {label}
-                  </text>
+                  {isRightAngle ? (
+                    <path
+                      d={`M ${(v.x + sq * u1.x).toFixed(1)} ${(v.y + sq * u1.y).toFixed(1)} L ${(v.x + sq * u1.x + sq * u2.x).toFixed(1)} ${(v.y + sq * u1.y + sq * u2.y).toFixed(1)} L ${(v.x + sq * u2.x).toFixed(1)} ${(v.y + sq * u2.y).toFixed(1)}`}
+                      fill="none"
+                      stroke="#4f46e5"
+                      strokeWidth={1.5}
+                    />
+                  ) : (
+                    <>
+                      <path
+                        d={`M ${(v.x + arcR * u1.x).toFixed(1)} ${(v.y + arcR * u1.y).toFixed(1)} A ${arcR} ${arcR} 0 0 ${diff >= 0 ? 1 : 0} ${(v.x + arcR * u2.x).toFixed(1)} ${(v.y + arcR * u2.y).toFixed(1)}`}
+                        fill="none"
+                        stroke="#4f46e5"
+                        strokeWidth={1.5}
+                      />
+                      <text
+                        x={lx}
+                        y={ly}
+                        textAnchor="middle"
+                        fontSize="11.5"
+                        fontWeight="bold"
+                        fill="#4f46e5"
+                      >
+                        {label}
+                      </text>
+                    </>
+                  )}
                 </g>
               );
             })}
