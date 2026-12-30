@@ -549,14 +549,21 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
       part2 = u2[1].trim();
       if (!unit) unit = u2[2].trim();
     }
-  
+    const num1 = parseNum(part1);
+    const num2 = parseNum(part2);
+
+    // Ignorera algebraiska uttryck som "x + 3" om ingen explicit sida ("AB:") angetts
+    if (!edgeName && (num1 === null || num2 === null)) {
+      return null;
+    }
+
     return {
       edgeName,
       part1,
       part2,
       unit,
-      num1: parseNum(part1),
-      num2: parseNum(part2),
+      num1,
+      num2,
     };
   }
   
@@ -1185,7 +1192,7 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
         );
 
       if (hasRightAngleAtB && aLen <= 0) {
-        bLen = cLen;
+        bLen = cLen * Math.SQRT2;
         angleARad = Math.PI / 4;
       }
   
