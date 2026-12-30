@@ -1876,7 +1876,10 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
               while (diff <= -Math.PI) diff += 2 * Math.PI;
               while (diff > Math.PI) diff -= 2 * Math.PI;
               const arcR = 17;
-              const isRightAngle = /90/.test(label);
+              // Kontrollera både att etiketten säger 90° OCH att vinkeln faktiskt är ~90° geometriskt
+              const dot = u1.x * u2.x + u1.y * u2.y;
+              const isActuallyRight = Math.abs(dot) < 0.08;
+              const isRightAngle = /90/.test(label) && isActuallyRight;
               const sq = 13;
 
               return (
