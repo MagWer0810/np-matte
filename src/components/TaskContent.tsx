@@ -432,8 +432,8 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
       js = js
         .replace(/(\d)([xt(]|Math\.)/g, '$1*$2')
         .replace(/(\))([0-9xt(]|Math\.)/g, '$1*$2')
-        .replace(/([xt]|Math\.PI|Math\.E)([xt(]|Math\.)/g, '$1*$2')
-        .replace(/([xt]|Math\.PI|Math\.E)(\d)/g, '$1*$2');
+        .replace(/(?<![a-zA-Z])([xt]|Math\.PI|Math\.E)([xt(]|Math\.)/g, '$1*$2')
+        .replace(/(?<![a-zA-Z])([xt]|Math\.PI|Math\.E)(\d)/g, '$1*$2');
   
         js = wrapUnaryMinusBeforePow(js.replace(/\^/g, '**'));
   
