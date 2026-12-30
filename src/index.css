@@ -5,6 +5,23 @@
     @apply bg-slate-100 text-slate-900 antialiased;
   }
 }
+@import "tailwindcss";
+
+@layer base {
+  body {
+    @apply bg-slate-100 text-slate-900 antialiased;
+  }
+}
+
+/* Hindra inline-KaTeX från att radbrytas mitt i en formel */
+.katex {
+  white-space: nowrap;
+}
+
+/* Utskrifts- och PDF-mall för provhäfte & lärarfacit */
+.print-only {
+  display: none;
+}
 
 /* Utskrifts- och PDF-mall för provhäfte & lärarfacit */
 .print-only {

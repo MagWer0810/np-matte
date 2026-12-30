@@ -53,7 +53,6 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
       'Trigonometri (sin, cos, tan)',
       'Vektorer',
       'Pythagoras sats, trianglar & area/volym',
-      'Logik & bevis',
     ],
     'Samband och förändring': [
       'Procent, förändringsfaktor & lån',
