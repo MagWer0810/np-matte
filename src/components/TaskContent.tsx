@@ -1888,9 +1888,7 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
                     ? [pts.A, pts.C]
                     : [pts.A, pts.B];
               const bis = inwardBisector(v, u, w);
-              const lx = v.x + bis.x * 26;
-              const ly = v.y + bis.y * 26 + 4;
-  
+                
               const uLen = Math.hypot(u.x - v.x, u.y - v.y) || 1;
               const wLen = Math.hypot(w.x - v.x, w.y - v.y) || 1;
               const u1 = { x: (u.x - v.x) / uLen, y: (u.y - v.y) / uLen };
@@ -1898,12 +1896,23 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
               let diff = Math.atan2(u2.y, u2.x) - Math.atan2(u1.y, u1.x);
               while (diff <= -Math.PI) diff += 2 * Math.PI;
               while (diff > Math.PI) diff -= 2 * Math.PI;
-              const arcR = 17;
+              const absDiffDeg = Math.abs((diff * 180) / Math.PI);
+              const isSmallAngle = absDiffDeg < 22;
+
+              // Gör bågen större och knuffa ut etiketten vid spetsiga vinklar (t.ex. 4,8°)
+              const arcR = isSmallAngle ? 36 : 22;
+              const labelDist = isSmallAngle ? arcR + 20 : 40;
+              const lx = v.x + bis.x * labelDist;
+              const ly = v.y + bis.y * labelDist + 4;
+
               // Kontrollera både att etiketten säger 90° OCH att vinkeln faktiskt är ~90° geometriskt
               const dot = u1.x * u2.x + u1.y * u2.y;
               const isActuallyRight = Math.abs(dot) < 0.08;
               const isRightAngle = /90/.test(label) && isActuallyRight;
-              const sq = 13;
+
+              // Skala ner 90°-kvadraten snyggt på väldigt platta trianglar
+              const sideLimit = Math.min(uLen, wLen);
+              const sq = Math.min(13, Math.max(6, sideLimit * 0.45));
 
               return (
                 <g key={`angle-${vertex}`}>
@@ -1929,6 +1938,10 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
                         fontSize="11.5"
                         fontWeight="bold"
                         fill="#4f46e5"
+                        stroke="#ffffff"
+                        strokeWidth={4}
+                        strokeLinejoin="round"
+                        style={{ paintOrder: 'stroke' }}
                       >
                         {label}
                       </text>
