@@ -1502,16 +1502,31 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
           oppSide: promptBaseOppSide,
         };
       }
+      const sanitizeVertexLabel = (val: unknown): string | undefined => {
+        if (typeof val !== 'string') return undefined;
+        const trimmed = val.trim();
+        // Ignorera koordinatpar som "0,0", "(12, 8.09)" eller rena siffror
+        if (
+          !trimmed ||
+          /^-?\d+(?:[.,]\d+)?(?:\s*,\s*-?\d+(?:[.,]\d+)?)*$/.test(
+            trimmed.replace(/[()[\]]/g, '')
+          )
+        ) {
+          return undefined;
+        }
+        return trimmed;
+      };
+      
       const vertexNames: Partial<Record<'A' | 'B' | 'C', string>> = {};
       if (Array.isArray(spec.vertices)) {
-        if (spec.vertices[0]) vertexNames.A = String(spec.vertices[0]);
-        if (spec.vertices[1]) vertexNames.B = String(spec.vertices[1]);
-        if (spec.vertices[2]) vertexNames.C = String(spec.vertices[2]);
+        vertexNames.A = sanitizeVertexLabel(spec.vertices[0]);
+        vertexNames.B = sanitizeVertexLabel(spec.vertices[1]);
+        vertexNames.C = sanitizeVertexLabel(spec.vertices[2]);
       } else if (spec.vertices && typeof spec.vertices === 'object') {
         const vObj = spec.vertices as Record<string, unknown>;
-        if (vObj.A) vertexNames.A = String(vObj.A);
-        if (vObj.B) vertexNames.B = String(vObj.B);
-        if (vObj.C) vertexNames.C = String(vObj.C);
+        vertexNames.A = sanitizeVertexLabel(vObj.A);
+        vertexNames.B = sanitizeVertexLabel(vObj.B);
+        vertexNames.C = sanitizeVertexLabel(vObj.C);
       }
   
       const angleLabels: Array<{ vertex: 'A' | 'B' | 'C'; label: string }> = [];
