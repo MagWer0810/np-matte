@@ -73,7 +73,11 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
           '<code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[13px] text-slate-800">$1</code>'
         );
   
-      working = working.replace(/\n/g, inline ? ' ' : '<br />');
+        working = working.replace(
+          /\n([a-d]\)\s)/g,
+          inline ? ' $1' : '<div class="mt-2.5"></div>$1'
+        );
+        working = working.replace(/\n/g, inline ? ' ' : '<br />');
   
       return working.replace(/@@KATEX_(\d+)@@/g, (_match, idxStr: string) => {
         return katexBlocks[Number(idxStr)] ?? '';
