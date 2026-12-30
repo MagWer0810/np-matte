@@ -23,9 +23,7 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
       'Potensekvationer',
     ],
     Geometri: [
-      'Trigonometri (sin, cos, tan)',
       'Pythagoras sats, trianglar & area/volym',
-      'Logik & bevis',
     ],
     'Samband och förändring': [
       'Procent, förändringsfaktor & lån',
@@ -86,6 +84,7 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
       'Cirkelns satser & likformighet',
       'Koordinatgeometri',
       'Pythagoras sats, trianglar & area/volym',
+      'Logik & bevis',
     ],
     Statistik: [
       'Normalfördelning & standardavvikelse',
@@ -113,6 +112,7 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
       'Cirkelns satser & likformighet',
       'Koordinatgeometri',
       'Pythagoras sats, trianglar & area/volym',
+      'Logik & bevis',
     ],
     Statistik: [
       'Normalfördelning & standardavvikelse',
@@ -264,6 +264,7 @@ const GENERIC_TOPIC_SUBTOPICS: Record<string, string[]> = {
     'Cirkelns satser & likformighet',
     'Koordinatgeometri',
     'Pythagoras sats, trianglar & area/volym',
+    'Logik & bevis'
   ],
   Statistik: [
     'Normalfördelning & standardavvikelse',
