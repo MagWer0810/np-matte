@@ -783,40 +783,148 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
       const angleDeg = Number(spec.angleDeg ?? 135);
       const angleLabel = String(spec.angleLabel ?? 'v');
       const pointLabel = String(spec.pointLabel ?? 'P');
+      const showGrid = spec.grid !== false;
       const rad = (angleDeg * Math.PI) / 180;
       const cx = 140;
       const cy = 140;
       const r = 95;
       const px = cx + r * Math.cos(rad);
       const py = cy - r * Math.sin(rad);
-  
+
+      // Rutnät med steg 0.5 från -1 till 1
+      const gridOffsets = [-1, -0.5, 0.5, 1];
+
       return (
         <div className="my-3 flex justify-center">
           <svg
             viewBox="0 0 280 280"
             className="h-60 w-60 rounded-xl border border-slate-200 bg-white p-2"
           >
-            <line x1={20} y1={cy} x2={260} y2={cy} stroke="#94a3b8" strokeWidth={1.5} />
-            <line x1={cx} y1={20} x2={cx} y2={260} stroke="#94a3b8" strokeWidth={1.5} />
-            <circle cx={cx} cy={cy} r={r} fill="none" stroke="#334155" strokeWidth={2} />
+            {/* Rutnät */}
+            {showGrid && (
+              <g>
+                {gridOffsets.map((step) => {
+                  const gx = cx + step * r;
+                  const gy = cy - step * r;
+                  const isEdge = Math.abs(step) === 1;
+                  return (
+                    <g key={`ucg-${step}`}>
+                      <line
+                        x1={gx}
+                        y1={28}
+                        x2={gx}
+                        y2={252}
+                        stroke={isEdge ? '#cbd5e1' : '#e2e8f0'}
+                        strokeWidth={1}
+                        strokeDasharray={isEdge ? undefined : '3 3'}
+                      />
+                      <line
+                        x1={28}
+                        y1={gy}
+                        x2={252}
+                        y2={gy}
+                        stroke={isEdge ? '#cbd5e1' : '#e2e8f0'}
+                        strokeWidth={1}
+                        strokeDasharray={isEdge ? undefined : '3 3'}
+                      />
+                    </g>
+                  );
+                })}
+              </g>
+            )}
+
+            {/* Koordinataxlar */}
+            <line
+              x1={20}
+              y1={cy}
+              x2={256}
+              y2={cy}
+              stroke="#475569"
+              strokeWidth={1.5}
+            />
+            <polygon
+              points={`262,${cy} 254,${cy - 3.5} 254,${cy + 3.5}`}
+              fill="#475569"
+            />
+            <line
+              x1={cx}
+              y1={260}
+              x2={cx}
+              y2={24}
+              stroke="#475569"
+              strokeWidth={1.5}
+            />
+            <polygon
+              points={`${cx},18 ${cx - 3.5},26 ${cx + 3.5},26`}
+              fill="#475569"
+            />
+
+            {/* Graderingar -1 och 1 på axlarna */}
+            <g
+              fontSize="10.5"
+              fontWeight="bold"
+              fill="#475569"
+              stroke="#ffffff"
+              strokeWidth={3}
+              strokeLinejoin="round"
+              style={{ paintOrder: 'stroke' }}
+            >
+              <line x1={cx + r} y1={cy - 3} x2={cx + r} y2={cy + 3} stroke="#475569" strokeWidth={1.4} />
+              <text x={cx + r + 8} y={cy + 14} textAnchor="middle">
+                1
+              </text>
+
+              <line x1={cx - r} y1={cy - 3} x2={cx - r} y2={cy + 3} stroke="#475569" strokeWidth={1.4} />
+              <text x={cx - r - 10} y={cy + 14} textAnchor="middle">
+                −1
+              </text>
+
+              <line x1={cx - 3} y1={cy - r} x2={cx + 3} y2={cy - r} stroke="#475569" strokeWidth={1.4} />
+              <text x={cx - 10} y={cy - r - 5} textAnchor="end">
+                1
+              </text>
+
+              <line x1={cx - 3} y1={cy + r} x2={cx + 3} y2={cy + r} stroke="#475569" strokeWidth={1.4} />
+              <text x={cx - 10} y={cy + r + 12} textAnchor="end">
+                −1
+              </text>
+            </g>
+
+            {/* Enhetscirkel & radie */}
+            <circle cx={cx} cy={cy} r={r} fill="none" stroke="#1e293b" strokeWidth={2} />
             <line x1={cx} y1={cy} x2={px} y2={py} stroke="#4f46e5" strokeWidth={2.5} />
             <circle cx={px} cy={py} r={4.5} fill="#4f46e5" />
+
             <text
               x={px + (px >= cx ? 8 : -18)}
               y={py + (py <= cy ? -8 : 16)}
               fontSize="13"
               fontWeight="bold"
               fill="#1e1b4b"
+              stroke="#ffffff"
+              strokeWidth={3}
+              strokeLinejoin="round"
+              style={{ paintOrder: 'stroke' }}
             >
               {pointLabel}
             </text>
-            <text x={cx + 22} y={cy - 10} fontSize="12" fontWeight="bold" fill="#4f46e5">
+            <text
+              x={cx + 22}
+              y={cy - 10}
+              fontSize="12"
+              fontWeight="bold"
+              fill="#4f46e5"
+              stroke="#ffffff"
+              strokeWidth={3}
+              strokeLinejoin="round"
+              style={{ paintOrder: 'stroke' }}
+            >
               {angleLabel}
             </text>
-            <text x={248} y={cy - 6} fontSize="12" fill="#475569">
+            <text x={252} y={cy - 8} fontSize="12" fontWeight="bold" fill="#334155">
               x
             </text>
-            <text x={cx + 6} y={30} fontSize="12" fill="#475569">
+            <text x={cx + 8} y={24} fontSize="12" fontWeight="bold" fill="#334155">
               y
             </text>
           </svg>
@@ -1962,7 +2070,8 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
       const yMax = Number(spec.yMax ?? 5);
       const xLabel = typeof spec.xLabel === 'string' ? spec.xLabel : 'x';
       const yLabel = typeof spec.yLabel === 'string' ? spec.yLabel : 'y';
-  
+      const showGrid = spec.grid !== false;
+
       const rawFnList: unknown[] = Array.isArray(spec.functions)
         ? spec.functions
         : Array.isArray(spec.curves)
@@ -1974,7 +2083,7 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
               : spec.function !== undefined
                 ? [spec.function]
                 : [];
-  
+
       const functions = rawFnList
         .map((entry) => {
           if (typeof entry === 'string') {
@@ -1998,7 +2107,7 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
           (item): item is { fn: string; label?: string; color?: string } =>
             item !== null
         );
-  
+
       const shaded = Array.isArray(spec.shaded)
         ? (spec.shaded as Array<{
             upper: string;
@@ -2013,20 +2122,61 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
         : Array.isArray(spec.segments)
           ? spec.segments
           : [];
-  
-      const W = 360;
-      const H = 250;
-      const pad = 34;
+
+      const W = 380;
+      const H = 260;
+      const pad = 36;
       const toSvgX = (x: number) =>
         pad + ((x - xMin) / Math.max(xMax - xMin, 0.001)) * (W - 2 * pad);
       const toSvgY = (y: number) =>
         H - pad - ((y - yMin) / Math.max(yMax - yMin, 0.001)) * (H - 2 * pad);
-  
+
       const xAxisY = yMin <= 0 && yMax >= 0 ? toSvgY(0) : H - pad;
       const yAxisX = xMin <= 0 && xMax >= 0 ? toSvgX(0) : pad;
-  
+
+      // Beräkna ett snyggt, jämnt steg för rutnät och graderingar
+      const niceStep = (min: number, max: number, targetTicks: number) => {
+        const span = Math.max(max - min, 0.001);
+        const rough = span / targetTicks;
+        const mag = Math.pow(10, Math.floor(Math.log10(rough)));
+        const norm = rough / mag;
+        if (norm <= 1.2) return 1 * mag;
+        if (norm <= 2.5) return 2 * mag;
+        if (norm <= 6) return 5 * mag;
+        return 10 * mag;
+      };
+
+      const buildTicks = (min: number, max: number, step: number) => {
+        const ticks: number[] = [];
+        const start = Math.ceil(min / step) * step;
+        for (let v = start; v <= max + step * 1e-6; v += step) {
+          const rounded = Number(v.toFixed(6));
+          if (rounded >= min - 1e-6 && rounded <= max + 1e-6) {
+            ticks.push(rounded);
+          }
+        }
+        return ticks;
+      };
+
+      const xStep =
+        Number(spec.xStep) > 0
+          ? Number(spec.xStep)
+          : niceStep(xMin, xMax, 8);
+      const yStep =
+        Number(spec.yStep) > 0
+          ? Number(spec.yStep)
+          : niceStep(yMin, yMax, 6);
+
+      const xTicks = buildTicks(xMin, xMax, xStep);
+      const yTicks = buildTicks(yMin, yMax, yStep);
+
+      const formatTick = (v: number) => {
+        if (Math.abs(v) < 1e-9) return '0';
+        return String(Number(v.toFixed(2))).replace('.', ',');
+      };
+
       const colors = ['#4f46e5', '#059669', '#d97706'];
-  
+
       const parsedPoints = rawPoints
         .map((item) => {
           if (Array.isArray(item) && item.length >= 2) {
@@ -2057,12 +2207,12 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
           (p): p is { x: number; y: number; label: string | undefined } =>
             p !== null && Number.isFinite(p.x) && Number.isFinite(p.y)
         );
-  
+
       return (
         <div className="my-3 flex justify-center">
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="h-60 w-full max-w-sm rounded-xl border border-slate-200 bg-white p-1"
+            className="h-64 w-full max-w-md rounded-xl border border-slate-200 bg-white p-1"
           >
             <defs>
               <clipPath id={clipId}>
@@ -2074,17 +2224,53 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
                 />
               </clipPath>
             </defs>
-  
+
+            {/* Bakgrundsram */}
             <rect
               x={pad}
               y={pad}
               width={W - 2 * pad}
               height={H - 2 * pad}
-              fill="none"
-              stroke="#f1f5f9"
+              fill="#fcfdff"
+              stroke="#e2e8f0"
               strokeWidth={1}
             />
-  
+
+            {/* Rutnät */}
+            {showGrid && (
+              <g>
+                {xTicks.map((xVal) => {
+                  const sx = toSvgX(xVal);
+                  return (
+                    <line
+                      key={`gx-${xVal}`}
+                      x1={sx}
+                      y1={pad}
+                      x2={sx}
+                      y2={H - pad}
+                      stroke="#e2e8f0"
+                      strokeWidth={1}
+                    />
+                  );
+                })}
+                {yTicks.map((yVal) => {
+                  const sy = toSvgY(yVal);
+                  return (
+                    <line
+                      key={`gy-${yVal}`}
+                      x1={pad}
+                      y1={sy}
+                      x2={W - pad}
+                      y2={sy}
+                      stroke="#e2e8f0"
+                      strokeWidth={1}
+                    />
+                  );
+                })}
+              </g>
+            )}
+
+            {/* Skuggad area (integraler) */}
             <g clipPath={`url(#${clipId})`}>
               {shaded.map((sh, idx) => {
                 const upFn = compileMathFn(sh.upper);
@@ -2109,84 +2295,120 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
                 );
               })}
             </g>
-  
+
+            {/* Koordinataxlar med pilspetsar */}
             <line
               x1={pad}
               y1={xAxisY}
-              x2={W - pad}
+              x2={W - pad + 4}
               y2={xAxisY}
-              stroke="#64748b"
-              strokeWidth={1.5}
+              stroke="#475569"
+              strokeWidth={1.6}
+            />
+            <polygon
+              points={`${W - pad + 9},${xAxisY} ${W - pad + 2},${xAxisY - 3.5} ${W - pad + 2},${xAxisY + 3.5}`}
+              fill="#475569"
             />
             <line
               x1={yAxisX}
-              y1={pad}
+              y1={H - pad}
               x2={yAxisX}
-              y2={H - pad}
-              stroke="#64748b"
-              strokeWidth={1.5}
+              y2={pad - 4}
+              stroke="#475569"
+              strokeWidth={1.6}
             />
-  
-            <text
-              x={W - pad + 6}
-              y={xAxisY + 4}
-              fontSize="11"
-              fontWeight="bold"
+            <polygon
+              points={`${yAxisX},${pad - 9} ${yAxisX - 3.5},${pad - 2} ${yAxisX + 3.5},${pad - 2}`}
               fill="#475569"
+            />
+
+            {/* Graderingar och siffror längs x-axeln */}
+            {xTicks.map((xVal) => {
+              if (Math.abs(xVal) < 1e-9 && xMin <= 0 && xMax >= 0) return null;
+              const sx = toSvgX(xVal);
+              const labelY =
+                xAxisY > H - pad - 14 ? xAxisY + 13 : xAxisY + 14;
+              return (
+                <g key={`tx-${xVal}`}>
+                  <line
+                    x1={sx}
+                    y1={xAxisY - 3}
+                    x2={sx}
+                    y2={xAxisY + 3}
+                    stroke="#475569"
+                    strokeWidth={1.2}
+                  />
+                  <text
+                    x={sx}
+                    y={labelY}
+                    textAnchor="middle"
+                    fontSize="9.5"
+                    fill="#475569"
+                    stroke="#ffffff"
+                    strokeWidth={2.5}
+                    strokeLinejoin="round"
+                    style={{ paintOrder: 'stroke' }}
+                  >
+                    {formatTick(xVal)}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Graderingar och siffror längs y-axeln */}
+            {yTicks.map((yVal) => {
+              if (Math.abs(yVal) < 1e-9 && yMin <= 0 && yMax >= 0) return null;
+              const sy = toSvgY(yVal);
+              const labelX = yAxisX < pad + 14 ? yAxisX - 6 : yAxisX - 6;
+              return (
+                <g key={`ty-${yVal}`}>
+                  <line
+                    x1={yAxisX - 3}
+                    y1={sy}
+                    x2={yAxisX + 3}
+                    y2={sy}
+                    stroke="#475569"
+                    strokeWidth={1.2}
+                  />
+                  <text
+                    x={labelX}
+                    y={sy + 3}
+                    textAnchor="end"
+                    fontSize="9.5"
+                    fill="#475569"
+                    stroke="#ffffff"
+                    strokeWidth={2.5}
+                    strokeLinejoin="round"
+                    style={{ paintOrder: 'stroke' }}
+                  >
+                    {formatTick(yVal)}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Axelnammn */}
+            <text
+              x={W - pad + 14}
+              y={xAxisY + 4}
+              fontSize="11.5"
+              fontWeight="bold"
+              fill="#334155"
             >
               {xLabel}
             </text>
             <text
               x={yAxisX}
-              y={pad - 8}
+              y={pad - 13}
               textAnchor="middle"
-              fontSize="11"
+              fontSize="11.5"
               fontWeight="bold"
-              fill="#475569"
+              fill="#334155"
             >
               {yLabel}
             </text>
-            <text
-              x={W - pad}
-              y={xAxisY + 14}
-              textAnchor="middle"
-              fontSize="10"
-              fill="#64748b"
-            >
-              {xMax}
-            </text>
-            <text
-              x={yAxisX - 6}
-              y={pad + 4}
-              textAnchor="end"
-              fontSize="10"
-              fill="#64748b"
-            >
-              {yMax}
-            </text>
-            {xMin < 0 && (
-              <text
-                x={pad}
-                y={xAxisY + 14}
-                textAnchor="middle"
-                fontSize="10"
-                fill="#64748b"
-              >
-                {xMin}
-              </text>
-            )}
-            {yMin < 0 && (
-              <text
-                x={yAxisX - 6}
-                y={H - pad}
-                textAnchor="end"
-                fontSize="10"
-                fill="#64748b"
-              >
-                {yMin}
-              </text>
-            )}
-  
+
+            {/* Stödlinjer / streckade segment */}
             <g clipPath={`url(#${clipId})`}>
               {rawLines.map((item, idx) => {
                 if (!item || typeof item !== 'object') return null;
@@ -2212,14 +2434,15 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
                     y1={toSvgY(y1)}
                     x2={toSvgX(x2)}
                     y2={toSvgY(y2)}
-                    stroke="#94a3b8"
+                    stroke="#64748b"
                     strokeWidth={1.5}
                     strokeDasharray={ln.dashed === false ? undefined : '4 3'}
                   />
                 );
               })}
             </g>
-  
+
+            {/* Kurvor */}
             {functions.map((item, idx) => {
               const fn = compileMathFn(item.fn);
               if (!fn) return null;
@@ -2273,7 +2496,8 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
                 </g>
               );
             })}
-  
+
+            {/* Markerade punkter */}
             {parsedPoints.map((pt, idx) => {
               const sx = toSvgX(pt.x);
               const sy = toSvgY(pt.y);
