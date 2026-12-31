@@ -2536,9 +2536,255 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
         </div>
       );
     }
+    if (spec.type === 'trapezoid' || spec.type === 'parallelltrapets') {
+      const a = Number(spec.base ?? spec.bottom ?? spec.a ?? 14);
+      const b = Number(spec.top ?? spec.b ?? 8);
+      const leftSide = Number(spec.leftSide ?? spec.side ?? spec.c ?? 7);
+      const angleADeg = Number(spec.angleA ?? spec.angle ?? 65);
+      const angleARad = (angleADeg * Math.PI) / 180;
+
+      const sideLabels = (spec.sideLabels as Record<string, string>) ?? {};
+      const vertices = Array.isArray(spec.vertices)
+        ? (spec.vertices as string[])
+        : ['A', 'B', 'C', 'D'];
+      const vA = vertices[0] ?? 'A';
+      const vB = vertices[1] ?? 'B';
+      const vC = vertices[2] ?? 'C';
+      const vD = vertices[3] ?? 'D';
+
+      const diagonal = spec.diagonal as
+        | string
+        | { from?: string; to?: string; label?: string }
+        | undefined;
+      const showHeight = Boolean(spec.height || spec.showHeight);
+      const heightLabel =
+        typeof spec.height === 'string'
+          ? spec.height
+          : typeof spec.heightLabel === 'string'
+            ? spec.heightLabel
+            : 'h';
+
+      // Räkna ut koordinater i matematiskt plan (origo i A)
+      const dx = leftSide * Math.cos(angleARad);
+      const h = leftSide * Math.sin(angleARad);
+
+      const rawA = { x: 0, y: 0 };
+      const rawB = { x: a, y: 0 };
+      const rawD = { x: dx, y: -h };
+      const rawC = { x: dx + b, y: -h };
+
+      const minX = Math.min(rawA.x, rawB.x, rawC.x, rawD.x);
+      const maxX = Math.max(rawA.x, rawB.x, rawC.x, rawD.x);
+      const minY = Math.min(rawA.y, rawB.y, rawC.y, rawD.y);
+      const maxY = Math.max(rawA.y, rawB.y, rawC.y, rawD.y);
+
+      const W = 360;
+      const H = 230;
+      const padX = 52;
+      const padY = 44;
+
+      const scale = Math.min(
+        (W - 2 * padX) / Math.max(maxX - minX, 0.001),
+        (H - 2 * padY) / Math.max(maxY - minY, 0.001)
+      );
+
+      const drawW = (maxX - minX) * scale;
+      const drawH = (maxY - minY) * scale;
+      const offX = (W - drawW) / 2 - minX * scale;
+      const offY = (H - drawH) / 2 - minY * scale + 6;
+
+      const pt = (p: { x: number; y: number }) => ({
+        x: offX + p.x * scale,
+        y: offY + p.y * scale,
+      });
+
+      const A = pt(rawA);
+      const B = pt(rawB);
+      const C = pt(rawC);
+      const D = pt(rawD);
+
+      // Diagonal (standard B–D om diagonal anges)
+      let diagP1: { x: number; y: number } | null = null;
+      let diagP2: { x: number; y: number } | null = null;
+      let diagLabel = '';
+
+      if (diagonal) {
+        if (typeof diagonal === 'string') {
+          diagP1 = B;
+          diagP2 = D;
+          diagLabel = diagonal;
+        } else {
+          const from = String(diagonal.from ?? 'B').toUpperCase();
+          const to = String(diagonal.to ?? 'D').toUpperCase();
+          const map: Record<string, { x: number; y: number }> = {
+            A,
+            B,
+            C,
+            D,
+            [vA.toUpperCase()]: A,
+            [vB.toUpperCase()]: B,
+            [vC.toUpperCase()]: C,
+            [vD.toUpperCase()]: D,
+          };
+          diagP1 = map[from] ?? B;
+          diagP2 = map[to] ?? D;
+          diagLabel = diagonal.label ?? 'd';
+        }
+      }
+
+      // Vinkelbåge vid A
+      const arcR = 28;
+      const arcEndX = A.x + arcR * Math.cos(angleARad);
+      const arcEndY = A.y - arcR * Math.sin(angleARad);
+
+      return (
+        <div className="my-3 flex justify-center">
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className="h-56 w-full max-w-md rounded-xl border border-slate-200 bg-white p-2"
+          >
+            {/* Parallelltrapets */}
+            <polygon
+              points={`${A.x.toFixed(1)},${A.y.toFixed(1)} ${B.x.toFixed(1)},${B.y.toFixed(1)} ${C.x.toFixed(1)},${C.y.toFixed(1)} ${D.x.toFixed(1)},${D.y.toFixed(1)}`}
+              fill="#eef2ff"
+              stroke="#312e81"
+              strokeWidth={2.2}
+              strokeLinejoin="round"
+            />
+
+            {/* Valfri höjdlinje från D rakt ner på AB */}
+            {showHeight && (
+              <g>
+                <line
+                  x1={D.x}
+                  y1={D.y}
+                  x2={D.x}
+                  y2={A.y}
+                  stroke="#64748b"
+                  strokeWidth={1.6}
+                  strokeDasharray="4 3"
+                />
+                <rect
+                  x={D.x}
+                  y={A.y - 9}
+                  width={9}
+                  height={9}
+                  fill="none"
+                  stroke="#64748b"
+                  strokeWidth={1.2}
+                />
+                <text
+                  x={D.x + 8}
+                  y={(D.y + A.y) / 2 + 4}
+                  fontSize="11.5"
+                  fontWeight="bold"
+                  fill="#475569"
+                >
+                  {heightLabel}
+                </text>
+              </g>
+            )}
+
+            {/* Valfri diagonal */}
+            {diagP1 && diagP2 && (
+              <g>
+                <line
+                  x1={diagP1.x}
+                  y1={diagP1.y}
+                  x2={diagP2.x}
+                  y2={diagP2.y}
+                  stroke="#4f46e5"
+                  strokeWidth={2}
+                  strokeDasharray="5 4"
+                />
+                {diagLabel && (
+                  <text
+                    x={(diagP1.x + diagP2.x) / 2 + 8}
+                    y={(diagP1.y + diagP2.y) / 2 - 6}
+                    fontSize="12.5"
+                    fontWeight="bold"
+                    fill="#4f46e5"
+                    stroke="#eef2ff"
+                    strokeWidth={3.5}
+                    strokeLinejoin="round"
+                    style={{ paintOrder: 'stroke' }}
+                  >
+                    {diagLabel}
+                  </text>
+                )}
+              </g>
+            )}
+
+            {/* Vinkelbåge vid A */}
+            <path
+              d={`M ${(A.x + arcR).toFixed(1)} ${A.y.toFixed(1)} A ${arcR} ${arcR} 0 0 0 ${arcEndX.toFixed(1)} ${arcEndY.toFixed(1)}`}
+              fill="none"
+              stroke="#4f46e5"
+              strokeWidth={1.8}
+            />
+            <text
+              x={A.x + arcR + 10}
+              y={A.y - 11}
+              fontSize="11.5"
+              fontWeight="bold"
+              fill="#4f46e5"
+            >
+              {angleADeg}°
+            </text>
+
+            {/* Hörnetiketter */}
+            <text x={A.x - 14} y={A.y + 8} fontSize="13" fontWeight="bold" fill="#1e1b4b">
+              {vA}
+            </text>
+            <text x={B.x + 8} y={B.y + 8} fontSize="13" fontWeight="bold" fill="#1e1b4b">
+              {vB}
+            </text>
+            <text x={C.x + 8} y={C.y - 6} fontSize="13" fontWeight="bold" fill="#1e1b4b">
+              {vC}
+            </text>
+            <text x={D.x - 14} y={D.y - 6} fontSize="13" fontWeight="bold" fill="#1e1b4b">
+              {vD}
+            </text>
+
+            {/* Sidetiketter */}
+            <text
+              x={(A.x + B.x) / 2}
+              y={A.y + 20}
+              textAnchor="middle"
+              fontSize="12"
+              fontWeight="bold"
+              fill="#1e293b"
+            >
+              {sideLabels.base ?? sideLabels.bottom ?? sideLabels.a ?? `${String(a).replace('.', ',')} cm`}
+            </text>
+            <text
+              x={(D.x + C.x) / 2}
+              y={D.y - 11}
+              textAnchor="middle"
+              fontSize="12"
+              fontWeight="bold"
+              fill="#1e293b"
+            >
+              {sideLabels.top ?? sideLabels.b ?? `${String(b).replace('.', ',')} cm`}
+            </text>
+            <text
+              x={(A.x + D.x) / 2 - 12}
+              y={(A.y + D.y) / 2 + 4}
+              textAnchor="end"
+              fontSize="12"
+              fontWeight="bold"
+              fill="#1e293b"
+            >
+              {sideLabels.leftSide ?? sideLabels.left ?? sideLabels.c ?? `${String(leftSide).replace('.', ',')} cm`}
+            </text>
+          </svg>
+        </div>
+      );
+    }
   
     return null;
   }
+  
   
   export function PromptContent({
     prompt,
