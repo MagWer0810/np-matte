@@ -620,19 +620,21 @@ function classifyTaskText(
   if (topicLower.includes('trigonometri')) {
     if (
       isAllowed('Sinus-, cosinus- & areasatsen') &&
-      /\b(?:sinussats|cosinussats|areasats)\b/.test(text)
+      /\b(?:sinussats|cosinussats|areasats)\w*/.test(text)
     ) {
       return 'Sinus-, cosinus- & areasatsen';
     }
     if (
       isAllowed('Trigonometriska formler & identiteter') &&
-      /\b(?:additionsformel|dubbla vinkeln|trigonometriska ettan)\b/.test(text)
+      /\b(?:additionsformel|additionsformler|dubbla vinkeln|trigonometriska ettan)\w*/.test(
+        text
+      )
     ) {
       return 'Trigonometriska formler & identiteter';
     }
     if (
       isAllowed('Trigonometriska funktioner & radianer') &&
-      (/\b(?:amplitud|period|fasförskjutning|radian)\b/.test(text) ||
+      (/\b(?:amplitud|period|fasförskjutning|radian)\w*/.test(text) ||
         /\\pi/.test(text))
     ) {
       return 'Trigonometriska funktioner & radianer';
@@ -744,10 +746,12 @@ function classifyTaskText(
     return 'Direkt, indirekt & motsägelsebevis';
   }
   if (topicLower.includes('talteori')) {
-    if (/\b(?:kongruens|modulo)\b/.test(text) || /\\pmod|\\equiv/.test(text)) {
+    if (/\b(?:kongruens|modulo)\w*/.test(text) || /\\pmod|\\equiv/.test(text)) {
       return 'Kongruensräkning';
     }
-    return 'Delbarhet, primtal & Euklides algoritm';
+    return isAllowed('Talbaser, delbarhet & primtal')
+      ? 'Talbaser, delbarhet & primtal'
+      : 'Delbarhet, primtal & Euklides algoritm';
   }
   if (topicLower.includes('kombinatorik')) {
     if (
@@ -763,6 +767,66 @@ function classifyTaskText(
   }
 
   return topic || 'Allmänt';
+}
+
+function normalizeLabel(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[-–—&,()/]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Försöker mappa ett sparat delmomentnamn (t.ex. "Areasatsen")
+ * till ett av kursens tillåtna sammanslagna momentnamn.
+ */
+function matchExplicitToAllowed(
+  explicit: string,
+  courseAllowed: string[],
+  topic: string,
+  course?: CourseName
+): string | undefined {
+  if (!explicit) return undefined;
+
+  // 1. Exakt match
+  if (courseAllowed.includes(explicit)) return explicit;
+
+  const expNorm = normalizeLabel(explicit);
+
+  // 2. Case-/tecken-okänslig match
+  const exactNorm = courseAllowed.find((a) => normalizeLabel(a) === expNorm);
+  if (exactNorm) return exactNorm;
+
+  // 3. Klassificera själva subtopic-strängen som om den vore uppgiftstext
+  const allowedSet = new Set(courseAllowed);
+  const fromText = classifyTaskText(
+    {
+      course,
+      topic,
+      prompt: explicit,
+      solution: '',
+      shortAnswer: '',
+    },
+    allowedSet
+  );
+  if (allowedSet.has(fromText)) return fromText;
+
+  // 4. Delsträngsmatch om explicit är ett entydigt delord av ett tillåtet moment
+  const expWords = expNorm.split(' ').filter((w) => w.length >= 4);
+  if (expWords.length > 0) {
+    const partialMatches = courseAllowed.filter((allowed) => {
+      const aNorm = normalizeLabel(allowed);
+      return expWords.every((w) =>
+        aNorm.includes(w.slice(0, Math.max(4, w.length - 2)))
+      );
+    });
+    if (partialMatches.length === 1) {
+      return partialMatches[0];
+    }
+  }
+
+  return undefined;
 }
 
 /**
@@ -784,9 +848,14 @@ export function getTaskSubtopic(
     : undefined;
 
   if (courseAllowed && courseAllowed.length > 0) {
-    if (explicit && courseAllowed.includes(explicit)) {
-      return explicit;
-    }
+    const matched = matchExplicitToAllowed(
+      explicit,
+      courseAllowed,
+      topic,
+      effectiveCourse
+    );
+    if (matched) return matched;
+
     const allowedSet = new Set(courseAllowed);
     const classified = classifyTaskText(task, allowedSet);
     return allowedSet.has(classified) ? classified : courseAllowed[0];
