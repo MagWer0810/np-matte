@@ -956,6 +956,207 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
         </div>
       );
     }
+    if (spec.type === 'circle-chord') {
+      const W = 320;
+      const H = 260;
+      const cx = 160;
+      const cy = 128;
+      const R = 88;
+
+      const angleDeg = Math.max(15, Math.min(165, Number(spec.angleDeg ?? 70)));
+      const halfRad = ((angleDeg / 2) * Math.PI) / 180;
+      const centerLabel = String(spec.centerLabel ?? 'O');
+      const radiusLabel = String(spec.radiusLabel ?? '');
+      const chordLabel = String(spec.chordLabel ?? '');
+      const angleLabel = String(spec.angleLabel ?? `${angleDeg}°`);
+      const showRightAngle = Math.abs(angleDeg - 90) < 1;
+
+      const pA = {
+        x: cx - R * Math.sin(halfRad),
+        y: cy + R * Math.cos(halfRad),
+      };
+      const pB = {
+        x: cx + R * Math.sin(halfRad),
+        y: cy + R * Math.cos(halfRad),
+      };
+
+      const arcR = 26;
+      const arcStart = {
+        x: cx - arcR * Math.sin(halfRad),
+        y: cy + arcR * Math.cos(halfRad),
+      };
+      const arcEnd = {
+        x: cx + arcR * Math.sin(halfRad),
+        y: cy + arcR * Math.cos(halfRad),
+      };
+
+      // Valfria extra punkter på cirkelns rand (t.ex. C på större bågen, D på mindre bågen)
+      const pC = spec.showC
+        ? { x: cx, y: cy - R }
+        : null;
+      const pD = spec.showD
+        ? { x: cx, y: cy + R }
+        : null;
+
+      return (
+        <div className="my-3 flex justify-center">
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className="h-60 w-full max-w-sm rounded-xl border border-slate-200 bg-white p-2"
+          >
+            {/* Cirkeln */}
+            <circle
+              cx={cx}
+              cy={cy}
+              r={R}
+              fill="#f8fafc"
+              stroke="#1e1b4b"
+              strokeWidth={2.2}
+            />
+
+            {/* Valfria streckade randvinkellinjer till C */}
+            {pC && (
+              <g stroke="#64748b" strokeWidth={1.3} strokeDasharray="4 3">
+                <line x1={pC.x} y1={pC.y} x2={pA.x} y2={pA.y} />
+                <line x1={pC.x} y1={pC.y} x2={pB.x} y2={pB.y} />
+              </g>
+            )}
+
+            {/* Valfria streckade randvinkellinjer till D */}
+            {pD && (
+              <g stroke="#64748b" strokeWidth={1.3} strokeDasharray="4 3">
+                <line x1={pD.x} y1={pD.y} x2={pA.x} y2={pA.y} />
+                <line x1={pD.x} y1={pD.y} x2={pB.x} y2={pB.y} />
+              </g>
+            )}
+
+            {/* Radier OA och OB */}
+            <line x1={cx} y1={cy} x2={pA.x} y2={pA.y} stroke="#1e1b4b" strokeWidth={1.9} />
+            <line x1={cx} y1={cy} x2={pB.x} y2={pB.y} stroke="#1e1b4b" strokeWidth={1.9} />
+
+            {/* Kordan AB */}
+            <line x1={pA.x} y1={pA.y} x2={pB.x} y2={pB.y} stroke="#dc2626" strokeWidth={2.4} />
+
+            {/* Vinkelmarkering vid O */}
+            {showRightAngle ? (
+              <path
+                d={`M ${(cx - 12 * Math.sin(halfRad)).toFixed(1)} ${(cy + 12 * Math.cos(halfRad)).toFixed(1)} L ${cx.toFixed(1)} ${(cy + 12 * Math.sqrt(2)).toFixed(1)} L ${(cx + 12 * Math.sin(halfRad)).toFixed(1)} ${(cy + 12 * Math.cos(halfRad)).toFixed(1)}`}
+                fill="none"
+                stroke="#4f46e5"
+                strokeWidth={1.6}
+              />
+            ) : (
+              <path
+                d={`M ${arcStart.x.toFixed(1)} ${arcStart.y.toFixed(1)} A ${arcR} ${arcR} 0 0 0 ${arcEnd.x.toFixed(1)} ${arcEnd.y.toFixed(1)}`}
+                fill="none"
+                stroke="#4f46e5"
+                strokeWidth={1.6}
+              />
+            )}
+            <text
+              x={cx}
+              y={cy + (showRightAngle ? 33 : arcR + 15)}
+              textAnchor="middle"
+              fontSize="12"
+              fontWeight="bold"
+              fill="#4f46e5"
+              stroke="#f8fafc"
+              strokeWidth={3.5}
+              strokeLinejoin="round"
+              style={{ paintOrder: 'stroke' }}
+            >
+              {angleLabel}
+            </text>
+
+            {/* Radieetiketter */}
+            {radiusLabel && (
+              <>
+                <text
+                  x={(cx + pA.x) / 2 - 10}
+                  y={(cy + pA.y) / 2 - 2}
+                  textAnchor="end"
+                  fontSize="11.5"
+                  fontWeight="bold"
+                  fill="#0f172a"
+                  stroke="#f8fafc"
+                  strokeWidth={3.5}
+                  strokeLinejoin="round"
+                  style={{ paintOrder: 'stroke' }}
+                >
+                  {radiusLabel}
+                </text>
+                <text
+                  x={(cx + pB.x) / 2 + 10}
+                  y={(cy + pB.y) / 2 - 2}
+                  textAnchor="start"
+                  fontSize="11.5"
+                  fontWeight="bold"
+                  fill="#0f172a"
+                  stroke="#f8fafc"
+                  strokeWidth={3.5}
+                  strokeLinejoin="round"
+                  style={{ paintOrder: 'stroke' }}
+                >
+                  {radiusLabel}
+                </text>
+              </>
+            )}
+
+            {/* Kordaetikett */}
+            {chordLabel && (
+              <text
+                x={cx}
+                y={pA.y + 18}
+                textAnchor="middle"
+                fontSize="12"
+                fontWeight="bold"
+                fill="#dc2626"
+                stroke="#ffffff"
+                strokeWidth={3.5}
+                strokeLinejoin="round"
+                style={{ paintOrder: 'stroke' }}
+              >
+                {chordLabel}
+              </text>
+            )}
+
+            {/* Punkter & bokstäver */}
+            <circle cx={cx} cy={cy} r={3.5} fill="#1e1b4b" />
+            <text x={cx} y={cy - 10} textAnchor="middle" fontSize="13" fontWeight="bold" fill="#1e1b4b">
+              {centerLabel}
+            </text>
+
+            <circle cx={pA.x} cy={pA.y} r={3.5} fill="#1e1b4b" />
+            <text x={pA.x - 14} y={pA.y + 12} textAnchor="middle" fontSize="13" fontWeight="bold" fill="#1e1b4b">
+              A
+            </text>
+
+            <circle cx={pB.x} cy={pB.y} r={3.5} fill="#1e1b4b" />
+            <text x={pB.x + 14} y={pB.y + 12} textAnchor="middle" fontSize="13" fontWeight="bold" fill="#1e1b4b">
+              B
+            </text>
+
+            {pC && (
+              <>
+                <circle cx={pC.x} cy={pC.y} r={3.5} fill="#1e1b4b" />
+                <text x={pC.x} y={pC.y - 10} textAnchor="middle" fontSize="13" fontWeight="bold" fill="#1e1b4b">
+                  C
+                </text>
+              </>
+            )}
+
+            {pD && (
+              <>
+                <circle cx={pD.x} cy={pD.y} r={3.5} fill="#1e1b4b" />
+                <text x={pD.x} y={pD.y + 17} textAnchor="middle" fontSize="13" fontWeight="bold" fill="#1e1b4b">
+                  D
+                </text>
+              </>
+            )}
+          </svg>
+        </div>
+      );
+    }
   
     if (
       spec.type === 'circle' ||
