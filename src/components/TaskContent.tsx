@@ -460,11 +460,13 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
         .replace(/\be\b/gi, 'Math.E')
         .replace(/\s+/g, '');
   
-      js = js
-        .replace(/(\d)([xt(]|Math\.)/g, '$1*$2')
-        .replace(/(\))([0-9xt(]|Math\.)/g, '$1*$2')
-        .replace(/(?<![a-zA-Z])([xt]|Math\.PI|Math\.E)([xt(]|Math\.)/g, '$1*$2')
-        .replace(/(?<![a-zA-Z])([xt]|Math\.PI|Math\.E)(\d)/g, '$1*$2');
+        js = js
+        .replace(/Math\.log10/g, '__LOG10__')
+        .replace(/(\d)([xt(]|Math\.|__LOG10__)/g, '$1*$2')
+        .replace(/(\))([0-9xt(]|Math\.|__LOG10__)/g, '$1*$2')
+        .replace(/(?<![a-zA-Z])([xt]|Math\.PI|Math\.E)([xt(]|Math\.|__LOG10__)/g, '$1*$2')
+        .replace(/(?<![a-zA-Z])([xt]|Math\.PI|Math\.E)(\d)/g, '$1*$2')
+        .replace(/__LOG10__/g, 'Math.log10');
   
         js = wrapUnaryMinusBeforePow(js.replace(/\^/g, '**'));
   
