@@ -1494,6 +1494,196 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
         </div>
       );
     }
+    if (spec.type === 'histogram') {
+      const bins = Array.isArray(spec.bins)
+        ? (spec.bins as Array<{ label?: string; from?: number; to?: number; value: number }>)
+        : [];
+      const xLabel = String(spec.xLabel ?? '');
+      const yLabel = String(spec.yLabel ?? 'Frekvens');
+      const showValues = Boolean(spec.showValues);
+      const showGrid = spec.grid !== false;
+
+      if (bins.length === 0) return null;
+
+      const maxVal = Math.max(
+        1,
+        Number(spec.yMax) > 0
+          ? Number(spec.yMax)
+          : Math.max(...bins.map((b) => Number(b.value) || 0))
+      );
+
+      // Beräkna ett snyggt steg på y-axeln
+      const niceStep = (max: number) => {
+        const rough = max / 5;
+        const mag = Math.pow(10, Math.floor(Math.log10(rough)));
+        const norm = rough / mag;
+        if (norm <= 1.2) return 1 * mag;
+        if (norm <= 2.5) return 2 * mag;
+        if (norm <= 6) return 5 * mag;
+        return 10 * mag;
+      };
+
+      const yStep = Number(spec.yStep) > 0 ? Number(spec.yStep) : niceStep(maxVal);
+      const yTop = Math.ceil(maxVal / yStep) * yStep;
+
+      const yTicks: number[] = [];
+      for (let v = 0; v <= yTop + 1e-9; v += yStep) {
+        yTicks.push(Number(v.toFixed(4)));
+      }
+
+      const W = 400;
+      const H = 260;
+      const padLeft = 52;
+      const padRight = 24;
+      const padTop = 26;
+      const padBottom = 52;
+      const plotW = W - padLeft - padRight;
+      const plotH = H - padTop - padBottom;
+      const barW = plotW / bins.length;
+
+      const toY = (val: number) => padTop + plotH - (val / yTop) * plotH;
+
+      return (
+        <div className="my-3 flex justify-center">
+          <svg
+            viewBox={`0 0 ${W} ${H}`}
+            className="h-64 w-full max-w-md rounded-xl border border-slate-200 bg-white p-2"
+          >
+            {/* Horisontellt rutnät och y-axelgradering */}
+            {yTicks.map((t) => {
+              const sy = toY(t);
+              return (
+                <g key={`yt-${t}`}>
+                  {showGrid && t > 0 && (
+                    <line
+                      x1={padLeft}
+                      y1={sy}
+                      x2={W - padRight}
+                      y2={sy}
+                      stroke="#e2e8f0"
+                      strokeWidth={1}
+                      strokeDasharray="3 3"
+                    />
+                  )}
+                  <line
+                    x1={padLeft - 4}
+                    y1={sy}
+                    x2={padLeft}
+                    y2={sy}
+                    stroke="#475569"
+                    strokeWidth={1.3}
+                  />
+                  <text
+                    x={padLeft - 8}
+                    y={sy + 3.5}
+                    textAnchor="end"
+                    fontSize="10.5"
+                    fill="#475569"
+                  >
+                    {String(t).replace('.', ',')}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Staplar (utan mellanrum, som i ett äkta histogram) */}
+            {bins.map((bin, idx) => {
+              const val = Math.max(0, Number(bin.value) || 0);
+              const bx = padLeft + idx * barW;
+              const by = toY(val);
+              const bh = padTop + plotH - by;
+              const labelText =
+                bin.label ??
+                (bin.from !== undefined && bin.to !== undefined
+                  ? `${bin.from}–${bin.to}`
+                  : '');
+
+              return (
+                <g key={`bin-${idx}`}>
+                  <rect
+                    x={bx}
+                    y={by}
+                    width={barW}
+                    height={bh}
+                    fill="#c7d2fe"
+                    stroke="#4338ca"
+                    strokeWidth={1.6}
+                  />
+                  {showValues && val > 0 && (
+                    <text
+                      x={bx + barW / 2}
+                      y={by - 6}
+                      textAnchor="middle"
+                      fontSize="10.5"
+                      fontWeight="bold"
+                      fill="#312e81"
+                    >
+                      {String(val).replace('.', ',')}
+                    </text>
+                  )}
+                  {labelText && (
+                    <text
+                      x={bx + barW / 2}
+                      y={padTop + plotH + 16}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fill="#334155"
+                    >
+                      {labelText}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Axlar */}
+            <line
+              x1={padLeft}
+              y1={padTop + plotH}
+              x2={W - padRight + 6}
+              y2={padTop + plotH}
+              stroke="#334155"
+              strokeWidth={1.6}
+            />
+            <line
+              x1={padLeft}
+              y1={padTop - 4}
+              x2={padLeft}
+              y2={padTop + plotH}
+              stroke="#334155"
+              strokeWidth={1.6}
+            />
+
+            {/* Axeltitlar */}
+            {xLabel && (
+              <text
+                x={padLeft + plotW / 2}
+                y={H - 10}
+                textAnchor="middle"
+                fontSize="11.5"
+                fontWeight="bold"
+                fill="#1e293b"
+              >
+                {xLabel}
+              </text>
+            )}
+            {yLabel && (
+              <text
+                x={16}
+                y={padTop + plotH / 2}
+                textAnchor="middle"
+                fontSize="11.5"
+                fontWeight="bold"
+                fill="#1e293b"
+                transform={`rotate(-90 16 ${padTop + plotH / 2})`}
+              >
+                {yLabel}
+              </text>
+            )}
+          </svg>
+        </div>
+      );
+    }
   
     if (spec.type === 'triangle') {
       const sas =
