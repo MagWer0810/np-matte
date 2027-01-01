@@ -1556,10 +1556,15 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
             String(ang.label ?? '').includes('90')
         );
 
-      if (hasRightAngleAtB && aLen <= 0) {
-        bLen = cLen * Math.SQRT2;
-        angleARad = Math.PI / 4;
-      }
+        if (hasRightAngleAtB) {
+          if (aLen > 0 && cLen > 0) {
+            bLen = Math.hypot(aLen, cLen);
+            angleARad = Math.atan2(aLen, cLen);
+          } else if (aLen <= 0) {
+            bLen = cLen * Math.SQRT2;
+            angleARad = Math.PI / 4;
+          }
+        }
   
       const W = 330;
       const H = 250;
