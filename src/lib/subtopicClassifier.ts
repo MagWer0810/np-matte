@@ -101,7 +101,6 @@ const COURSE_TOPIC_SUBTOPICS: Partial<
     'Andragradsfunktioner och andragradsekvationer': [
       'Andragradsekvationer & pq-formeln',
       'Andragradsfunktioner & grafer',
-      'Komplexa rötter',
     ],
     'Exponential- och logaritmfunktioner': [
       'Exponentialekvationer',
@@ -253,7 +252,6 @@ const GENERIC_TOPIC_SUBTOPICS: Record<string, string[]> = {
   'Andragradsfunktioner och andragradsekvationer': [
     'Andragradsekvationer & pq-formeln',
     'Andragradsfunktioner & grafer',
-    'Komplexa rötter',
   ],
   'Exponential- och logaritmfunktioner': [
     'Exponentialekvationer',
