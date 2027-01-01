@@ -128,6 +128,26 @@ const INSERT_SNIPPETS: Array<{ label: string; value: string; title?: string }> =
 // ============================================================================
 // HUVUDKOMPONENT: TASKCARD
 // ============================================================================
+const COURSES_WITHOUT_GEOGEBRA_PART = [
+  'Matematik – nivå 1b',
+  'Matematik – nivå 1c',
+];
+
+function getPartLabel(course: string | undefined, part: ExamPart): string {
+  if (course && COURSES_WITHOUT_GEOGEBRA_PART.includes(course)) {
+    return part;
+  }
+  switch (part) {
+    case 'Delprov A':
+      return 'Delprov A (Utan digitala verktyg)';
+    case 'Delprov B':
+      return 'Delprov B (GeoGebra)';
+    case 'Delprov C':
+      return 'Delprov C (Enkel miniräknare)';
+    default:
+      return part;
+  }
+}
 
 export default function TaskCard({
   task,
@@ -410,10 +430,10 @@ const hasShortAnswer =
   const allProofStepsChecked =
     proofChecklist.length > 0 && checkedProofCount === proofChecklist.length;
 
-  const displayPart = useMemo(
-    () => task.part || normalizeExamPart(task.part),
-    [task.part]
-  );
+    const displayPart = useMemo(
+      () => getPartLabel(task.course, normalizeExamPart(task.part)),
+      [task.course, task.part]
+    );
 
   const calcAllowed = useMemo(
     () => task.calculatorAllowed ?? isCalculatorAllowed(task),
@@ -897,12 +917,23 @@ const hasShortAnswer =
                 onChange={(e) => {
                   const nextPart = e.target.value as ExamPart;
                   setEditPart(nextPart);
-                  setEditCalculatorAllowed(nextPart === 'Delprov B');
+                  setEditCalculatorAllowed(
+                    nextPart === 'Delprov B' || nextPart === 'Delprov C'
+                  );
                 }}
                 className="w-full rounded-xl border border-slate-300 bg-white px-2.5 py-2 font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
               >
-                <option value="Delprov A">Delprov A</option>
-                <option value="Delprov B">Delprov B</option>
+                <option value="Delprov A">
+                  {getPartLabel(editCourse, 'Delprov A')}
+                </option>
+                <option value="Delprov B">
+                  {getPartLabel(editCourse, 'Delprov B')}
+                </option>
+                {!COURSES_WITHOUT_GEOGEBRA_PART.includes(editCourse) && (
+                  <option value="Delprov C">
+                    {getPartLabel(editCourse, 'Delprov C')}
+                  </option>
+                )}
               </select>
             </div>
 

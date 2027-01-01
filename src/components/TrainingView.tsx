@@ -130,7 +130,11 @@ export function parseTrainingUrlParams(
 
     const rawPart = params.get('part');
     const part: ExamPart | 'Alla' =
-      rawPart === 'Delprov A' || rawPart === 'Delprov B' ? rawPart : 'Alla';
+      rawPart === 'Delprov A' ||
+      rawPart === 'Delprov B' ||
+      rawPart === 'Delprov C'
+        ? rawPart
+        : 'Alla';
 
     const rawCalc = params.get('calc');
     const calculatorFilter: 'ALL' | 'ALLOWED' | 'FORBIDDEN' =
@@ -1141,16 +1145,35 @@ export default function TrainingView({
               className="w-full rounded-xl border border-indigo-200 bg-indigo-50/40 px-3 py-2 text-sm text-slate-800 transition focus:border-indigo-500 focus:bg-white focus:outline-none"
             >
               <option value="Alla">Alla delar</option>
-              <option value="Delprov A">
-                {courseDef.hasNationalExam
-                  ? 'Delprov A (utan digitala verktyg)'
-                  : 'Del A (utan digitala verktyg)'}
-              </option>
-              <option value="Delprov B">
-                {courseDef.hasNationalExam
-                  ? 'Delprov B (med digitala verktyg)'
-                  : 'Del B (med digitala verktyg)'}
-              </option>
+              {activeCourse === 'Matematik – nivå 1b' ||
+              activeCourse === 'Matematik – nivå 1c' ? (
+                <>
+                  <option value="Delprov A">
+                    Delprov A (utan digitala verktyg)
+                  </option>
+                  <option value="Delprov B">
+                    Delprov B (med digitala verktyg)
+                  </option>
+                </>
+              ) : (
+                <>
+                  <option value="Delprov A">
+                    {courseDef.hasNationalExam
+                      ? 'Delprov A (Utan digitala verktyg)'
+                      : 'Del A (Utan digitala verktyg)'}
+                  </option>
+                  <option value="Delprov B">
+                    {courseDef.hasNationalExam
+                      ? 'Delprov B (GeoGebra)'
+                      : 'Del B (GeoGebra)'}
+                  </option>
+                  <option value="Delprov C">
+                    {courseDef.hasNationalExam
+                      ? 'Delprov C (Enkel miniräknare)'
+                      : 'Del C (Enkel miniräknare)'}
+                  </option>
+                </>
+              )}
             </select>
           </div>
 

@@ -286,6 +286,10 @@ function serializeTaskToMarkdown(task: MathTask, index = 1): string {
 
   return lines.join('\n');
 }
+const COURSES_WITHOUT_GEOGEBRA_PART = [
+  'Matematik – nivå 1b',
+  'Matematik – nivå 1c',
+];
 
 export default function TaskCreatorStudio({
   targetCourse,
@@ -390,12 +394,21 @@ export default function TaskCreatorStudio({
             aiSubtopic !== 'ANY' ? ` (specifikt moment: ${aiSubtopic})` : ''
           }.`;
 
-    const partInstruction =
-      aiPart === 'MIXED'
-        ? 'Variera mellan Delprov A (utan digitala verktyg) och Delprov B (med digitala verktyg).'
-        : aiPart === 'Delprov A'
-          ? 'Delprov A (UTAN miniräknare/digitala verktyg – välj siffror så att alla beräkningar, rötter, logaritmer och integraler går att lösa exakt för hand).'
-          : 'Delprov B (MED miniräknare/digitala verktyg – får innehålla realistiska decimaltal, modellering och numerisk lösning).';
+          const isWithoutGeoGebra =
+          COURSES_WITHOUT_GEOGEBRA_PART.includes(targetCourse);
+    
+        const partInstruction =
+          aiPart === 'MIXED'
+            ? isWithoutGeoGebra
+              ? 'Variera mellan Delprov A (utan digitala verktyg) och Delprov B (med digitala verktyg).'
+              : 'Variera mellan Delprov A (utan digitala verktyg), Delprov B (GeoGebra) och Delprov C (enkel miniräknare).'
+            : aiPart === 'Delprov A'
+              ? 'Delprov A (UTAN miniräknare/digitala verktyg – välj siffror så att alla beräkningar, rötter, logaritmer och integraler går att lösa exakt för hand).'
+              : aiPart === 'Delprov C'
+                ? 'Delprov C (MED enkel miniräknare – får innehålla realistiska decimaltal och numeriska beräkningar, men inga uppgifter som kräver grafritning eller GeoGebra).'
+                : isWithoutGeoGebra
+                  ? 'Delprov B (MED miniräknare/digitala verktyg – får innehålla realistiska decimaltal, modellering och numerisk lösning).'
+                  : 'Delprov B (MED GeoGebra/digitala verktyg – får innehålla grafisk lösning, regression, modellering och numeriska metoder).';
 
     const levelInstruction =
       aiLevel === 'MIXED'
@@ -427,7 +440,7 @@ export default function TaskCreatorStudio({
       '- **Matematisk precision:** Kontrollräkna varje uppgift i två steg innan du skriver ut facit så att svar och lösningsgång stämmer 100 %.',
       '- **Tydlig NP-struktur:** Använd realistisk svensk kontext vid tillämpade uppgifter. Undvik krystade tal.',
       '- **Fullständiga fält i varje uppgift:** Varje uppgift MÅSTE innehålla:',
-      '  - Rubrik: `### Uppgift X | Delprov A/B | Ämnesområde | Nivå E/C/A (t.ex. 1 E, 1 C)`',
+      '  - Rubrik: `### Uppgift X | Delprov A/B/C | Ämnesområde | Nivå E/C/A (t.ex. 1 E, 1 C)`',
       '  - `Moment: <specifikt centralt innehåll>`',
       '  - Själva uppgiftstexten (med eventuell ```figur-kodruta i exakt samma JSON-format som i mallen ovan)',
       '  - `Kortfacit: <kort, entydigt svar för självrättning>`',
@@ -778,7 +791,7 @@ export default function TaskCreatorStudio({
         ? true
         : manualCalcOverride === 'forbidden'
           ? false
-          : manualPart === 'Delprov B';
+          : manualPart === 'Delprov B' || manualPart === 'Delprov C';
 
           const raw: MathTask = {
             id: `manual_${Date.now().toString(36)}`,
@@ -1075,9 +1088,24 @@ export default function TaskCreatorStudio({
                 }
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
               >
-                <option value="Delprov A">Delprov A (utan räknare)</option>
-                <option value="Delprov B">Delprov B (med räknare)</option>
-                <option value="MIXED">Blandat (Delprov A & B)</option>
+                {COURSES_WITHOUT_GEOGEBRA_PART.includes(targetCourse) ? (
+                  <>
+                    <option value="Delprov A">Delprov A (utan räknare)</option>
+                    <option value="Delprov B">Delprov B (med räknare)</option>
+                    <option value="MIXED">Blandat (Delprov A & B)</option>
+                  </>
+                ) : (
+                  <>
+                    <option value="Delprov A">
+                      Delprov A (Utan digitala verktyg)
+                    </option>
+                    <option value="Delprov B">Delprov B (GeoGebra)</option>
+                    <option value="Delprov C">
+                      Delprov C (Enkel miniräknare)
+                    </option>
+                    <option value="MIXED">Blandat (Delprov A, B & C)</option>
+                  </>
+                )}
               </select>
             </div>
 
@@ -1363,8 +1391,22 @@ export default function TaskCreatorStudio({
                   onChange={(e) => setManualPart(e.target.value as ExamPart)}
                   className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
                 >
-                  <option value="Delprov A">Delprov A (ej räknare)</option>
-                  <option value="Delprov B">Delprov B (med räknare)</option>
+                  {COURSES_WITHOUT_GEOGEBRA_PART.includes(targetCourse) ? (
+                    <>
+                      <option value="Delprov A">Delprov A (ej räknare)</option>
+                      <option value="Delprov B">Delprov B (med räknare)</option>
+                    </>
+                  ) : (
+                    <>
+                      <option value="Delprov A">
+                        Delprov A (Utan digitala verktyg)
+                      </option>
+                      <option value="Delprov B">Delprov B (GeoGebra)</option>
+                      <option value="Delprov C">
+                        Delprov C (Enkel miniräknare)
+                      </option>
+                    </>
+                  )}
                 </select>
               </div>
 
@@ -2169,7 +2211,7 @@ export default function TaskCreatorStudio({
               disabled={busy}
               className="w-full rounded-xl border border-indigo-200 bg-indigo-50/50 px-3 py-2 text-xs font-semibold text-indigo-950 focus:border-indigo-500 focus:bg-white focus:outline-none disabled:opacity-60"
             >
-              <option value="default">Enligt delprov (A = nej, B = ja)</option>
+              <option value="default">Enligt delprov (A = nej, B/C = ja)</option>
               <option value="allowed">Miniräknare tillåten</option>
               <option value="forbidden">Ej miniräknare</option>
             </select>

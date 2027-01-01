@@ -413,6 +413,26 @@ function renderReportMath(text: string): React.ReactNode {
     return <React.Fragment key={idx}>{token}</React.Fragment>;
   });
 }
+const COURSES_WITHOUT_GEOGEBRA_PART = [
+  'Matematik – nivå 1b',
+  'Matematik – nivå 1c',
+];
+
+function getPartOptionLabel(course: string, part: ExamPart): string {
+  if (COURSES_WITHOUT_GEOGEBRA_PART.includes(course)) {
+    return part;
+  }
+  switch (part) {
+    case 'Delprov A':
+      return 'Delprov A (Utan digitala verktyg)';
+    case 'Delprov B':
+      return 'Delprov B (GeoGebra)';
+    case 'Delprov C':
+      return 'Delprov C (Enkel miniräknare)';
+    default:
+      return part;
+  }
+}
 
 export default function BankView({
   sharedTasks,
@@ -1985,10 +2005,10 @@ export default function BankView({
             isExamOnly: Boolean(nextExamOnly),
             ...(nextSubtopic ? { subtopic: nextSubtopic } : {}),
             ...(batchPart === 'Delprov A'
-              ? { calculatorAllowed: false }
-              : batchPart === 'Delprov B'
-                ? { calculatorAllowed: true }
-                : {}),
+            ? { calculatorAllowed: false }
+            : batchPart === 'Delprov B' || batchPart === 'Delprov C'
+              ? { calculatorAllowed: true }
+              : {}),
           };
           tasksToUpdate.push(updated);
         }
@@ -3687,8 +3707,11 @@ export default function BankView({
                   className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
                 >
                   <option value="ALL">Alla delprov</option>
-                  <option value="Delprov A">Endast Delprov A</option>
-                  <option value="Delprov B">Endast Delprov B</option>
+                  <option value="Delprov A">{getPartOptionLabel(activeCourse, 'Delprov A')}</option>
+                  <option value="Delprov B">{getPartOptionLabel(activeCourse, 'Delprov B')}</option>
+                  {!COURSES_WITHOUT_GEOGEBRA_PART.includes(activeCourse) && (
+                  <option value="Delprov C">{getPartOptionLabel(activeCourse, 'Delprov C')}</option>
+                  )}
                 </select>
 
                 {builtinCourseTasks.length > 0 && (
@@ -4394,13 +4417,16 @@ export default function BankView({
                           const nextPart = e.target.value as ExamPart;
                           handleUpdatePreviewTask(item.tempId, {
                             part: nextPart,
-                            calculatorAllowed: nextPart === 'Delprov B',
+                            calculatorAllowed: nextPart === 'Delprov B' || nextPart === 'Delprov C',
                           });
                         }}
                         className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
                       >
-                        <option value="Delprov A">Delprov A (ej räknare)</option>
-                        <option value="Delprov B">Delprov B (med räknare)</option>
+                        <option value="Delprov A">{getPartOptionLabel(taskCourse, 'Delprov A')}</option>
+                        <option value="Delprov B">{getPartOptionLabel(taskCourse, 'Delprov B')}</option>
+                        {!COURSES_WITHOUT_GEOGEBRA_PART.includes(taskCourse) && (
+                        <option value="Delprov C">{getPartOptionLabel(taskCourse, 'Delprov C')}</option>
+                        )}
                       </select>
                     </div>
 
@@ -4748,9 +4774,16 @@ export default function BankView({
                 }}
                 className="w-full rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
               >
-                <option value="ALL">Alla delprov (A + B)</option>
-                <option value="Delprov A">Delprov A (utan räknare)</option>
-                <option value="Delprov B">Delprov B (med räknare)</option>
+                <option value="ALL">
+                  {COURSES_WITHOUT_GEOGEBRA_PART.includes(builderCourse)
+                    ? 'Alla delprov (A + B)'
+                    : 'Alla delprov (A + B + C)'}
+                </option>
+                <option value="Delprov A">{getPartOptionLabel(builderCourse, 'Delprov A')}</option>
+                <option value="Delprov B">{getPartOptionLabel(builderCourse, 'Delprov B')}</option>
+                {!COURSES_WITHOUT_GEOGEBRA_PART.includes(builderCourse) && (
+                  <option value="Delprov C">{getPartOptionLabel(builderCourse, 'Delprov C')}</option>
+                  )}
               </select>
             </div>
           </div>
@@ -6236,8 +6269,11 @@ const avgGradeLabel =
                     className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none"
                   >
                     <option value="ALL">Alla delprov</option>
-                    <option value="Delprov A">Delprov A</option>
-                    <option value="Delprov B">Delprov B</option>
+                    <option value="Delprov A">{getPartOptionLabel(activeCourse, 'Delprov A')}</option>
+                    <option value="Delprov B">{getPartOptionLabel(activeCourse, 'Delprov B')}</option>
+                    {!COURSES_WITHOUT_GEOGEBRA_PART.includes(activeCourse) && (
+                      <option value="Delprov C">{getPartOptionLabel(activeCourse, 'Delprov C')}</option>
+                    )}
                   </select>
 
                   <select
@@ -6398,8 +6434,11 @@ const avgGradeLabel =
                   className="w-full rounded-xl border border-indigo-200 bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
                 >
                   <option value="NO_CHANGE">— Behåll befintligt delprov —</option>
-                  <option value="Delprov A">Delprov A (ej räknare)</option>
-                  <option value="Delprov B">Delprov B (med räknare)</option>
+                  <option value="Delprov A">{getPartOptionLabel(effectiveBatchCourse, 'Delprov A')}</option>
+                  <option value="Delprov B">{getPartOptionLabel(effectiveBatchCourse, 'Delprov B')}</option>
+                  {!COURSES_WITHOUT_GEOGEBRA_PART.includes(effectiveBatchCourse) && (
+                    <option value="Delprov C">{getPartOptionLabel(effectiveBatchCourse, 'Delprov C')}</option>
+                  )}
                 </select>
               </div>
 

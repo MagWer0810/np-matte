@@ -274,7 +274,7 @@ export const COURSE_CATALOG: CourseDefinition[] = [
 
 export type ExamPart = 'Delprov A' | 'Delprov B' | 'Delprov C';
 
-export const EXAM_PARTS: ExamPart[] = ['Delprov A', 'Delprov B'];
+export const EXAM_PARTS: ExamPart[] = ['Delprov A', 'Delprov B', 'Delprov C'];
 
 export type TopicArea = string;
 
@@ -324,11 +324,12 @@ export function normalizeExamPart(raw?: string): ExamPart {
   if (cleaned === 'delprov a' || cleaned === 'del a') {
     return 'Delprov A';
   }
+  if (cleaned === 'delprov c' || cleaned === 'del c') {
+    return 'Delprov C';
+  }
   if (
     cleaned === 'delprov b' ||
     cleaned === 'del b' ||
-    cleaned === 'delprov c' ||
-    cleaned === 'del c' ||
     cleaned === 'delprov d' ||
     cleaned === 'del d'
   ) {
