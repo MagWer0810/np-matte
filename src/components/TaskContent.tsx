@@ -293,8 +293,31 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
       }
     }
 
-    // 2. Lägg vit halo på alla <text>-element för bättre läsbarhet över linjer/lådor
+    // 2. Lägg vit halo på alla <text>-element + fixa centrering och avstånd i cirkelmallar
+    const isCircleAngleSvg = svgEl.getAttribute('id')?.startsWith('f-circle-sv') ?? false;
+
     svgEl.querySelectorAll('text').forEach((textEl) => {
+      // Bevara centrering när <style>-taggen tas bort
+      if (textEl.getAttribute('class') === 'label' && !textEl.getAttribute('text-anchor')) {
+        textEl.setAttribute('text-anchor', 'middle');
+      }
+      if (!textEl.getAttribute('font-family')) {
+        textEl.setAttribute('font-family', 'system-ui, sans-serif');
+      }
+      if (!textEl.getAttribute('font-size')) {
+        textEl.setAttribute('font-size', '13');
+      }
+
+      // Flytta vinkeltexter närmare vinkelspetsen i cirkelmallar
+      if (isCircleAngleSvg) {
+        const y = Number(textEl.getAttribute('y'));
+        if (y >= 135 && y <= 145) {
+          textEl.setAttribute('y', '130'); // Medelpunktsvinkel närmare centrum (110)
+        } else if (y >= 60 && y <= 80) {
+          textEl.setAttribute('y', '56');  // Randvinkel närmare spetsen (30)
+        }
+      }
+
       const currentStroke = textEl.getAttribute('stroke');
       if (!currentStroke || currentStroke === 'none') {
         textEl.setAttribute('stroke', '#ffffff');
